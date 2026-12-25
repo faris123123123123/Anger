@@ -9,22 +9,36 @@
     <style>
       html,
       body {
-        width: 100%;
-        height: 100%;
         margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100dvh;
         overflow: hidden;
-        background: #100d15;
+        background: #000;
       }
 
       body,
       #game {
         display: grid;
         place-items: center;
+        margin: 0;
+        padding: 0;
         width: 100%;
-        height: 100%;
+        height: 100dvh;
+        overflow: hidden;
+        background: #000;
+      }
+
+      #game.pseudo-fullscreen {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100dvh;
+        z-index: 9999;
       }
 
       canvas {
+        display: block;
         touch-action: none;
         image-rendering: pixelated;
       }

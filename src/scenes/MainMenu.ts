@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { audioManager, SFX_ASSETS } from '../systems/AudioManager';
+import { fullscreenManager } from '../systems/FullscreenManager';
 import { settingsManager } from '../systems/SettingsManager';
 
 export class MainMenu extends Phaser.Scene {
@@ -35,6 +36,19 @@ export class MainMenu extends Phaser.Scene {
       color: '#d18487',
       letterSpacing: 2,
     }).setOrigin(0.5);
+
+    const fullscreen = this.add.text(470, 12, '', {
+      fontFamily: 'monospace',
+      fontSize: '7px',
+      color: '#d18487',
+    }).setOrigin(1, 0).setInteractive({ useHandCursor: true });
+    const unsubscribe = fullscreenManager.subscribe((isFullscreen, isPseudoFullscreen) => {
+      fullscreen.setText(isFullscreen ? (isPseudoFullscreen ? 'EXIT CSS FULL' : 'EXIT FULLSCREEN') : 'FULLSCREEN');
+    });
+    fullscreen.on('pointerdown', () => {
+      void fullscreenManager.toggle();
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
 
     this.button(240, 126, 'PLAY', () => this.go('Fight'));
     this.button(240, 160, 'SETTINGS', () => this.go('Settings'));
