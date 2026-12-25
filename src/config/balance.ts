@@ -93,6 +93,7 @@ export const BOSS = {
   hp: 300,
   speed: 47,
   minimumRange: 54,
+  trackPlayerDuringTelegraph: false,
   phase2Threshold: 0.65,
   phase3Threshold: 0.3,
   phases: {

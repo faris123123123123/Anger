@@ -47,3 +47,5 @@ Values below are defined in `src/config/balance.ts`. Times are milliseconds, ran
 | I — Normal | above 65% | 1.00× | 1.00× | 1 | 760 |
 | II — Aggressive | 65% or lower | 1.18× | 0.78× | 2 | 470 |
 | III — Enraged | 30% or lower | 1.36× | 0.62× | 3 | 260 |
+
+GRUSS stops retargeting when a telegraph begins (`trackPlayerDuringTelegraph: false`) and keeps the attack facing locked through the active and recovery windows.

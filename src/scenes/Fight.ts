@@ -169,7 +169,11 @@ export class Fight extends Phaser.Scene {
     this.updatePlayer(input, dt);
 
     const bossDirection = this.player.x >= this.bossX ? 1 : -1;
-    if (this.bossAI.state !== BossState.ATTACK && this.bossAI.state !== BossState.RECOVERY) {
+    const canTrackPlayer =
+      this.bossAI.state !== BossState.ATTACK &&
+      this.bossAI.state !== BossState.RECOVERY &&
+      (this.bossAI.state !== BossState.TELEGRAPH || BOSS.trackPlayerDuringTelegraph);
+    if (canTrackPlayer) {
       this.bossFace = bossDirection;
     }
     const bossFrame = this.bossAI.step(
