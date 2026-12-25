@@ -1,11 +1,111 @@
-export const PLAYER = { hp: 100, stamina: 100, speed: 110, regen: 28, regenDelay: 500 };
-export const ATTACKS = {
-  light: { startup: 90, active: 80, recovery: 170, damage: 8, range: 46, cost: 8 },
-  heavy: { startup: 260, active: 100, recovery: 340, damage: 20, range: 56, cost: 24 },
+export const PLAYER = {
+  hp: 100,
+  stamina: 100,
+  speed: 110,
+  staminaRegen: 28,
+  staminaRegenDelay: 500,
+  hitInvulnerability: 420,
 };
-export const DODGE = { time: 280, invulnerable: 220, speed: 270, cost: 22, recovery: 120 };
-export const BOSS = { hp: 300, speed: 45, rest: 650 };
-export const BOSS_ATTACKS = {
-  overhead: { startup: 750, active: 120, recovery: 800, damage: 30, range: 70 },
-  sweep: { startup: 550, active: 160, recovery: 650, damage: 18, range: 100 },
+
+export const PLAYER_ATTACKS = {
+  light: { startup: 110, active: 90, recovery: 190, damage: 9, range: 48, cost: 8 },
+  heavy: { startup: 270, active: 130, recovery: 390, damage: 22, range: 58, cost: 24 },
+};
+
+export const DODGE = {
+  duration: 300,
+  invulnerable: 220,
+  speed: 260,
+  cost: 22,
+  recovery: 140,
+};
+
+export enum ShieldType {
+  HIGH = 'HIGH',
+  LOW = 'LOW',
+}
+
+export const SHIELD = {
+  maxDurability: 4,
+  blockStaminaCost: 12,
+  failedBlockStaminaCost: 14,
+  perfectWindow: 110,
+  breakDuration: 1800,
+  counterStagger: 420,
+  perfectStagger: 720,
+};
+
+export enum BossAttackType {
+  OVERHEAD = 'OVERHEAD',
+  SWEEP = 'SWEEP',
+  RISING_STRIKE = 'RISING_STRIKE',
+}
+
+export type DefenseType = ShieldType | 'DODGE';
+
+export interface BossAttackDefinition {
+  type: BossAttackType;
+  startup: number;
+  active: number;
+  recovery: number;
+  damage: number;
+  range: number;
+  defense: DefenseType;
+}
+
+export const BOSS_ATTACKS: Record<BossAttackType, BossAttackDefinition> = {
+  [BossAttackType.OVERHEAD]: {
+    type: BossAttackType.OVERHEAD,
+    startup: 780,
+    active: 140,
+    recovery: 830,
+    damage: 27,
+    range: 78,
+    defense: ShieldType.HIGH,
+  },
+  [BossAttackType.SWEEP]: {
+    type: BossAttackType.SWEEP,
+    startup: 620,
+    active: 170,
+    recovery: 710,
+    damage: 19,
+    range: 108,
+    defense: ShieldType.LOW,
+  },
+  [BossAttackType.RISING_STRIKE]: {
+    type: BossAttackType.RISING_STRIKE,
+    startup: 850,
+    active: 130,
+    recovery: 960,
+    damage: 25,
+    range: 74,
+    defense: 'DODGE',
+  },
+};
+
+export enum BossPhase {
+  NORMAL = 1,
+  AGGRESSIVE = 2,
+  ENRAGED = 3,
+}
+
+export const BOSS = {
+  hp: 300,
+  speed: 47,
+  minimumRange: 54,
+  phase2Threshold: 0.65,
+  phase3Threshold: 0.3,
+  phases: {
+    [BossPhase.NORMAL]: { speed: 1, recovery: 1, comboLength: 1, rest: 760 },
+    [BossPhase.AGGRESSIVE]: { speed: 1.18, recovery: 0.78, comboLength: 2, rest: 470 },
+    [BossPhase.ENRAGED]: { speed: 1.36, recovery: 0.62, comboLength: 3, rest: 260 },
+  },
+};
+
+export const ARENA = {
+  width: 480,
+  height: 270,
+  floor: 220,
+  left: 16,
+  right: 464,
 };

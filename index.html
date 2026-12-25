@@ -1,3 +1,37 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ANGER</title>
-<style>html,body{margin:0;height:100%;background:#0b0a10}#game{height:100%}</style></head>
-<body><div id="game"></div><script type="module" src="/src/main.ts"></script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#100d15" />
+    <meta name="description" content="ANGER — CONTROL YOUR RAGE. A pixel-art boss fighting game by FARISHADMADE." />
+    <title>ANGER — CONTROL YOUR RAGE</title>
+    <style>
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #100d15;
+      }
+
+      body,
+      #game {
+        display: grid;
+        place-items: center;
+        width: 100%;
+        height: 100%;
+      }
+
+      canvas {
+        touch-action: none;
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
