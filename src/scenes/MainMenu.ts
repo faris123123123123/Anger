@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { audioManager } from '../systems/AudioManager';
+import { audioManager, SFX_ASSETS } from '../systems/AudioManager';
 import { settingsManager } from '../systems/SettingsManager';
 
 export class MainMenu extends Phaser.Scene {
@@ -7,8 +7,16 @@ export class MainMenu extends Phaser.Scene {
     super('MainMenu');
   }
 
+  preload(): void {
+    Object.entries(SFX_ASSETS).forEach(([key, files]) => {
+      if (files) this.load.audio(key, files);
+    });
+  }
+
   create(): void {
     audioManager.setSettings(settingsManager.getSettings());
+    audioManager.startMusic('menu');
+    audioManager.bindScene(this);
     this.drawBackdrop();
     this.createFighter();
 
@@ -101,8 +109,7 @@ export class MainMenu extends Phaser.Scene {
       this.tweens.add({ targets: [background, text], scale: 1, duration: 80 });
     });
     background.on('pointerdown', () => {
-      audioManager.startMusic();
-      audioManager.play('menu');
+      audioManager.startMusic('menu');
       this.tweens.add({
         targets: [background, text],
         scale: 0.96,
@@ -114,6 +121,7 @@ export class MainMenu extends Phaser.Scene {
   }
 
   private go(scene: string): void {
+    if (scene !== 'Fight') audioManager.playSFX('uiOpen');
     this.cameras.main.fadeOut(220, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       this.scene.start(scene);

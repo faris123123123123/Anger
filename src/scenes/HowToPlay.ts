@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { audioManager } from '../systems/AudioManager';
 import { settingsManager } from '../systems/SettingsManager';
 
 export class HowToPlay extends Phaser.Scene {
@@ -8,6 +9,7 @@ export class HowToPlay extends Phaser.Scene {
 
   create(): void {
     this.cameras.main.setBackgroundColor('#100d15');
+    audioManager.bindScene(this);
     this.add.text(240, 30, 'HOW TO PLAY', {
       fontFamily: 'monospace',
       fontSize: '18px',

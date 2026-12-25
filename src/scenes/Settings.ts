@@ -24,6 +24,7 @@ export class Settings extends Phaser.Scene {
 
   create(): void {
     this.cameras.main.setBackgroundColor('#100d15');
+    audioManager.bindScene(this);
     this.add.text(240, 20, 'SETTINGS', this.style(18, '#f2e9ed')).setOrigin(0.5);
     this.panel = this.add.container(0, 0);
 
@@ -57,7 +58,7 @@ export class Settings extends Phaser.Scene {
       this.slider('MASTER VOLUME', 84, settings.masterVolume, (value) => this.updateSettings({ masterVolume: value }, false));
       this.slider('MUSIC VOLUME', 125, settings.musicVolume, (value) => this.updateSettings({ musicVolume: value }, false));
       this.slider('SFX VOLUME', 166, settings.sfxVolume, (value) => this.updateSettings({ sfxVolume: value }, false));
-      this.addPanelText(240, 203, 'SYNTHETIC AUDIO - NO EXTERNAL ASSETS', 7, '#887d8b').setOrigin(0.5);
+      this.toggle('MUTE ALL', 203, settings.muted, (value) => this.updateSettings({ muted: value }));
     } else if (this.page === 'CONTROLS') {
       const bindings = settingsManager.getControls();
       CONTROL_ACTIONS.forEach((action, index) => {

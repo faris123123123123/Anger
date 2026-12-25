@@ -77,6 +77,11 @@ export class Fight extends Phaser.Scene {
   private staminaSpentAt = 0;
   private freeze = 0;
   private lastGuardInput: ShieldType | null = null;
+  private playerFootstepTimer = 0;
+  private bossFootstepTimer = 0;
+  private bossBreathTimer = 1600;
+  private staminaAudioState: 'normal' | 'low' | 'exhausted' = 'normal';
+  private lowHealthWarningPlayed = false;
   private paused = false;
   private gameOver = false;
   private pauseObjects: Phaser.GameObjects.GameObject[] = [];
@@ -91,6 +96,8 @@ export class Fight extends Phaser.Scene {
   create(): void {
     this.settings = settingsManager.getSettings();
     audioManager.setSettings(this.settings);
+    audioManager.startMusic('boss');
+    audioManager.setBossIntensity(BossPhase.NORMAL);
     this.player = {
       x: PLAYER_START_X,
       hp: PLAYER.hp,
@@ -122,6 +129,11 @@ export class Fight extends Phaser.Scene {
     this.staminaSpentAt = this.time.now;
     this.freeze = 0;
     this.lastGuardInput = null;
+    this.playerFootstepTimer = 0;
+    this.bossFootstepTimer = 0;
+    this.bossBreathTimer = 1600;
+    this.staminaAudioState = 'normal';
+    this.lowHealthWarningPlayed = false;
     this.paused = false;
     this.gameOver = false;
     this.particles = [];
@@ -174,6 +186,7 @@ export class Fight extends Phaser.Scene {
       this.bossAI.state === BossState.ATTACK ||
       this.bossAI.state === BossState.RECOVERY;
     if (!attackLocked) this.bossFace = bossDirection;
+    const previousBossState = this.bossAI.state;
     const bossFrame = this.bossAI.step(
       dt,
       this.bossHp,
@@ -190,9 +203,15 @@ export class Fight extends Phaser.Scene {
     this.bossX += bossFrame.moveX * dt / 1000;
     this.bossX = Phaser.Math.Clamp(this.bossX, ARENA.left + 12, ARENA.right - 12);
     if (bossFrame.phaseChanged) {
-      audioManager.play('phase');
+      audioManager.setBossIntensity(this.bossAI.phase);
+      audioManager.playSFX('bossPhaseTransition');
       this.showMessage(this.bossAI.phase === BossPhase.ENRAGED ? 'GRUSS: ENRAGED' : 'GRUSS: AGGRESSIVE', 1200);
     }
+    if (this.bossAI.state === BossState.TELEGRAPH && previousBossState !== BossState.TELEGRAPH) {
+      this.playBossTelegraph();
+    }
+    if (bossFrame.becameActive) this.playBossAttack();
+    this.updateBossAmbient(dt, bossFrame.moveX);
     this.resolveBossAttack(input);
     this.resolvePlayerAttack();
     this.player.x = Phaser.Math.Clamp(
@@ -203,6 +222,7 @@ export class Fight extends Phaser.Scene {
     this.player.push *= Math.pow(0.84, dt / 16);
     this.player.flash = Math.max(0, this.player.flash - dt);
     this.bossFlash = Math.max(0, this.bossFlash - dt);
+    this.updateAudioWarnings();
     this.draw(_time);
 
     if (this.player.hp <= 0) this.finish(false);
@@ -218,7 +238,10 @@ export class Fight extends Phaser.Scene {
     p.shieldBroken = Math.max(0, p.shieldBroken - dt);
     p.counterWindow = Math.max(0, p.counterWindow - dt);
     p.guardExhausted = Math.max(0, p.guardExhausted - dt);
-    if (shieldWasBroken && p.shieldBroken === 0) p.shieldDurability = SHIELD.maxDurability;
+    if (shieldWasBroken && p.shieldBroken === 0) {
+      p.shieldDurability = SHIELD.maxDurability;
+      audioManager.playSFX('shieldRecover');
+    }
     this.updateGuard(input.guard, dt);
 
     if (p.attack.phase === 'IDLE' && p.dodgeRemaining === 0 && p.hurt === 0 && input.moveX === 0) {
@@ -249,7 +272,7 @@ export class Fight extends Phaser.Scene {
         p.dodgeDirection = Math.sign(input.moveX) || p.face;
         this.queue = undefined;
         this.queueTime = 0;
-        audioManager.play('dodge');
+        audioManager.playSFX('playerDodge');
       } else {
         const move = this.queue === 'heavy' ? PLAYER_ATTACKS.heavy :
           this.queue === 'light' ? PLAYER_ATTACKS.light : undefined;
@@ -269,7 +292,13 @@ export class Fight extends Phaser.Scene {
     }
 
     if (p.attack.phase !== 'IDLE') {
+      const previousPhase = p.attack.phase;
       this.combat.advance(p.attack, dt);
+      if (p.attack.phase === 'ACTIVE' && previousPhase !== 'ACTIVE') {
+        audioManager.playSFX(p.currentMove === PLAYER_ATTACKS.heavy
+          ? 'playerHeavyAttack'
+          : 'playerLightAttack');
+      }
       this.resolvePlayerAttack();
       if (!p.attack.definition) p.currentMove = undefined;
     }
@@ -277,6 +306,7 @@ export class Fight extends Phaser.Scene {
     if (this.time.now - this.staminaSpentAt >= PLAYER.staminaRegenDelay) {
       p.stamina = Math.min(PLAYER.stamina, p.stamina + PLAYER.staminaRegen * dt / 1000);
     }
+    this.updatePlayerFootsteps(input.moveX, dt);
     p.x = Phaser.Math.Clamp(p.x, ARENA.left, ARENA.right);
   }
 
@@ -309,6 +339,7 @@ export class Fight extends Phaser.Scene {
       this.staminaSpentAt = this.time.now;
       p.guard = requested;
       p.shieldHeldTime = 0;
+      audioManager.playSFX('shieldRaise');
     }
 
     p.shieldHeldTime += dt;
@@ -320,12 +351,95 @@ export class Fight extends Phaser.Scene {
       p.shieldHeldTime = 0;
       this.staminaSpentAt = this.time.now;
       this.showMessage('GUARD EXHAUSTED', 800);
-      audioManager.play('break');
       return;
     }
 
     p.stamina -= drain;
     this.staminaSpentAt = this.time.now;
+  }
+
+  private updatePlayerFootsteps(moveX: number, dt: number): void {
+    const moving = moveX !== 0 &&
+      this.player.dodgeRemaining === 0 &&
+      this.player.dodgeRecovery === 0 &&
+      this.player.hurt === 0 &&
+      this.player.attack.phase === 'IDLE';
+    if (!moving) {
+      this.playerFootstepTimer = 0;
+      return;
+    }
+
+    this.playerFootstepTimer -= dt;
+    if (this.playerFootstepTimer <= 0) {
+      audioManager.playSFX('playerFootstep', { volume: 0.6 });
+      this.playerFootstepTimer = 280;
+    }
+  }
+
+  private updateBossAmbient(dt: number, moveX: number): void {
+    if (moveX !== 0) {
+      this.bossFootstepTimer -= dt;
+      if (this.bossFootstepTimer <= 0) {
+        audioManager.playSFX('bossFootstep', { volume: 0.78 });
+        this.bossFootstepTimer = 470;
+      }
+    } else {
+      this.bossFootstepTimer = 0;
+    }
+
+    if (this.bossAI.state !== BossState.IDLE) {
+      this.bossBreathTimer = 1600;
+      return;
+    }
+    this.bossBreathTimer -= dt;
+    if (this.bossBreathTimer <= 0) {
+      audioManager.playSFX('bossBreath', { volume: 0.55 });
+      this.bossBreathTimer = 3000 + Math.random() * 900;
+    }
+  }
+
+  private updateAudioWarnings(): void {
+    const staminaRatio = this.player.stamina / PLAYER.stamina;
+    if (staminaRatio <= 0 && this.staminaAudioState !== 'exhausted') {
+      this.staminaAudioState = 'exhausted';
+      audioManager.playSFX('staminaExhausted');
+    } else if (staminaRatio > 0 && staminaRatio <= 0.2 && this.staminaAudioState === 'normal') {
+      this.staminaAudioState = 'low';
+      audioManager.playSFX('staminaLow');
+    } else if (staminaRatio >= 0.3 && this.staminaAudioState !== 'normal') {
+      this.staminaAudioState = 'normal';
+      audioManager.playSFX('staminaRecovery');
+    }
+
+    const healthRatio = this.player.hp / PLAYER.hp;
+    if (healthRatio <= 0.2 && !this.lowHealthWarningPlayed) {
+      this.lowHealthWarningPlayed = true;
+      audioManager.playSFX('playerLowHealth');
+    } else if (healthRatio >= 0.3) {
+      this.lowHealthWarningPlayed = false;
+    }
+  }
+
+  private playBossTelegraph(): void {
+    const attack = this.bossAI.attack;
+    if (!attack) return;
+    const key = attack.type === BossAttackType.OVERHEAD
+      ? 'bossTelegraphOverhead'
+      : attack.type === BossAttackType.SWEEP
+        ? 'bossTelegraphSweep'
+        : 'bossTelegraphRising';
+    audioManager.playSFX(key);
+  }
+
+  private playBossAttack(): void {
+    const attack = this.bossAI.attack;
+    if (!attack) return;
+    const key = attack.type === BossAttackType.OVERHEAD
+      ? 'bossAttackOverhead'
+      : attack.type === BossAttackType.SWEEP
+        ? 'bossAttackSweep'
+        : 'bossAttackRising';
+    audioManager.playSFX(key);
   }
 
   private queueAction(action: QueuedAction): void {
@@ -345,6 +459,8 @@ export class Fight extends Phaser.Scene {
     this.particles.push(...this.makeBurst(this.bossX, ARENA.floor - 32, 0xf3b65e, 9));
     this.bossFace = this.player.x > this.bossX ? 1 : -1;
     this.player.counterWindow = 0;
+    audioManager.playSFX('playerHitConfirm');
+    audioManager.playSFX('bossHitConfirm', { volume: 0.65 });
     this.hitFeedback(damage);
   }
 
@@ -364,11 +480,11 @@ export class Fight extends Phaser.Scene {
         this.particles.push(...this.makeBurst(this.player.x, ARENA.floor - 25, 0x79d7de, 12));
         this.openCounterWindow();
         this.bossAI.stagger(SHIELD.counterStagger);
+        audioManager.playSFX('bossStagger');
         this.showMessage('CLEAN EVADE', 620);
       } else {
         this.showMessage('EVADED', 300);
       }
-      audioManager.play('dodge');
       return;
     }
 
@@ -387,11 +503,13 @@ export class Fight extends Phaser.Scene {
       this.particles.push(...this.makeBurst(this.player.x + this.player.face * 8, ARENA.floor - 28, 0x8be4ed, 10));
       const perfect = this.player.shieldHeldTime <= SHIELD.perfectWindow &&
         this.bossAI.attackElapsed <= SHIELD.perfectWindow;
-      audioManager.play('block');
+      audioManager.playSFX(perfect ? 'shieldPerfectBlock' : 'shieldBlock');
+      audioManager.playSFX('bossBlocked', { volume: 0.55 });
       this.hitFreeze(perfect ? 110 : 55);
       if (perfect) {
         this.openCounterWindow();
         this.bossAI.stagger(SHIELD.perfectStagger);
+        audioManager.playSFX('bossStagger');
         this.showMessage('PERFECT BLOCK', 850);
       } else {
         this.showMessage('BLOCKED', 400);
@@ -403,6 +521,7 @@ export class Fight extends Phaser.Scene {
 
     this.player.stamina = Math.max(0, this.player.stamina - SHIELD.failedBlockStaminaCost);
     this.staminaSpentAt = this.time.now;
+    audioManager.playSFX('shieldFail');
     this.damagePlayer(attack.damage);
   }
 
@@ -424,6 +543,8 @@ export class Fight extends Phaser.Scene {
     this.queue = undefined;
     this.queueTime = 0;
     this.particles.push(...this.makeBurst(this.player.x, ARENA.floor - 29, 0xe84f4f, 9));
+    audioManager.playSFX(amount >= 25 ? 'playerHeavyDamage' : 'playerDamage');
+    audioManager.playSFX('bossAttackHit', { volume: 0.5 });
     this.hitFeedback(amount);
   }
 
@@ -434,14 +555,13 @@ export class Fight extends Phaser.Scene {
     this.player.stamina = Math.max(0, this.player.stamina - SHIELD.failedBlockStaminaCost);
     this.particles.push(...this.makeBurst(this.player.x, ARENA.floor - 30, 0xf29a55, 14));
     this.showMessage('SHIELD BROKEN', 1000);
-    audioManager.play('break');
+    audioManager.playSFX('shieldBreak');
     this.vibrate();
   }
 
   private hitFeedback(damage: number): void {
     if (this.settings.screenShake) this.cameras.main.shake(95, Math.min(0.009, damage / 3400));
     this.hitFreeze(Math.min(90, 30 + damage * 2));
-    audioManager.play('hit');
   }
 
   private hitFreeze(duration: number): void {
@@ -451,6 +571,7 @@ export class Fight extends Phaser.Scene {
   private openCounterWindow(): void {
     this.player.counterWindow = 700;
     this.player.stamina = Math.min(PLAYER.stamina, this.player.stamina + 10);
+    audioManager.playSFX('counterOpportunity');
   }
 
   private vibrate(): void {
@@ -463,6 +584,8 @@ export class Fight extends Phaser.Scene {
     if (this.gameOver) return;
     this.gameOver = true;
     if (victory) this.bossAI.defeat();
+    audioManager.playSFX(victory ? 'bossDefeat' : 'gameOver');
+    audioManager.pauseMusic();
     this.createOverlay(
       victory ? 'GRUSS DEFEATED' : 'RAGE CONSUMED YOU',
       [
@@ -474,22 +597,39 @@ export class Fight extends Phaser.Scene {
 
   private openPause(): void {
     this.paused = true;
+    audioManager.pauseMusic();
+    audioManager.playSFX('pause');
     this.createOverlay('PAUSED', [
       { label: 'RESUME', callback: () => this.closePause() },
       {
         label: 'SETTINGS',
         callback: () => {
+          audioManager.playSFX('uiOpen');
           this.scene.launch('Settings', { returnScene: 'Fight' });
           this.scene.pause();
         },
       },
-      { label: 'RESTART', callback: () => this.scene.restart() },
-      { label: 'MAIN MENU', callback: () => this.scene.start('MainMenu') },
+      {
+        label: 'RESTART',
+        callback: () => {
+          audioManager.playSFX('restart');
+          this.scene.restart();
+        },
+      },
+      {
+        label: 'MAIN MENU',
+        callback: () => {
+          audioManager.playSFX('returnToMenu');
+          this.scene.start('MainMenu');
+        },
+      },
     ]);
   }
 
   private closePause(): void {
     this.paused = false;
+    audioManager.resumeMusic();
+    audioManager.playSFX('resume');
     this.clearOverlay();
   }
 
