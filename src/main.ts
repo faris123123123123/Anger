@@ -3,6 +3,8 @@ import { Fight } from './scenes/Fight';
 import { HowToPlay } from './scenes/HowToPlay';
 import { MainMenu } from './scenes/MainMenu';
 import { Settings } from './scenes/Settings';
+import { CharacterSelect } from './scenes/CharacterSelect';
+import { Versus } from './scenes/Versus';
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -18,5 +20,5 @@ new Phaser.Game({
     width: 480,
     height: 270,
   },
-  scene: [MainMenu, Fight, Settings, HowToPlay],
+  scene: [MainMenu, Fight, Settings, HowToPlay, CharacterSelect, Versus],
 });

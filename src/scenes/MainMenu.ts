@@ -37,6 +37,7 @@ export class MainMenu extends Phaser.Scene {
     }).setOrigin(0.5);
 
     this.button(240, 126, 'PLAY', () => this.go('Fight'));
+    this.button(240, 98, '1V1 (2 PEMAIN)', () => this.go('CharacterSelect'));
     this.button(240, 160, 'SETTINGS', () => this.go('Settings'));
     this.button(240, 194, 'HOW TO PLAY', () => this.go('HowToPlay'));
     this.add.text(240, 231, 'CREATED BY FARISHADMADE', {
