@@ -21,16 +21,19 @@ export const DODGE = {
 };
 
 export enum ShieldType {
-  HIGH = 'HIGH',
-  LOW = 'LOW',
+  UPPER = 'UPPER',
+  MIDDLE = 'MIDDLE',
 }
 
 export const SHIELD = {
   maxDurability: 4,
-  blockStaminaCost: 12,
+  raiseStaminaCost: 6,
+  holdStaminaDrain: 18,
+  blockStaminaCost: 8,
   failedBlockStaminaCost: 14,
   perfectWindow: 110,
   breakDuration: 1800,
+  exhaustedDuration: 1200,
   counterStagger: 420,
   perfectStagger: 720,
 };
@@ -41,7 +44,7 @@ export enum BossAttackType {
   RISING_STRIKE = 'RISING_STRIKE',
 }
 
-export type DefenseType = ShieldType | 'DODGE';
+export type DefenseType = ShieldType;
 
 export interface BossAttackDefinition {
   type: BossAttackType;
@@ -61,7 +64,7 @@ export const BOSS_ATTACKS: Record<BossAttackType, BossAttackDefinition> = {
     recovery: 830,
     damage: 27,
     range: 78,
-    defense: ShieldType.HIGH,
+    defense: ShieldType.UPPER,
   },
   [BossAttackType.SWEEP]: {
     type: BossAttackType.SWEEP,
@@ -70,7 +73,7 @@ export const BOSS_ATTACKS: Record<BossAttackType, BossAttackDefinition> = {
     recovery: 710,
     damage: 19,
     range: 108,
-    defense: ShieldType.LOW,
+    defense: ShieldType.MIDDLE,
   },
   [BossAttackType.RISING_STRIKE]: {
     type: BossAttackType.RISING_STRIKE,
@@ -79,7 +82,7 @@ export const BOSS_ATTACKS: Record<BossAttackType, BossAttackDefinition> = {
     recovery: 960,
     damage: 25,
     range: 74,
-    defense: 'DODGE',
+    defense: ShieldType.MIDDLE,
   },
 };
 
@@ -93,7 +96,6 @@ export const BOSS = {
   hp: 300,
   speed: 47,
   minimumRange: 54,
-  trackPlayerDuringTelegraph: false,
   phase2Threshold: 0.65,
   phase3Threshold: 0.3,
   phases: {

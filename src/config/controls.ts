@@ -4,8 +4,8 @@ export const CONTROL_ACTIONS = [
   'lightAttack',
   'heavyAttack',
   'dodge',
-  'shield',
-  'switchShield',
+  'guardMiddle',
+  'guardUpper',
   'pause',
 ] as const;
 
@@ -18,8 +18,8 @@ export const DEFAULT_CONTROLS: ControlBindings = {
   lightAttack: 'J',
   heavyAttack: 'K',
   dodge: 'SPACE',
-  shield: 'L',
-  switchShield: 'Q',
+  guardMiddle: 'L',
+  guardUpper: 'I',
   pause: 'ESC',
 };
 

@@ -46,24 +46,41 @@ export class BossAI {
   state = BossState.IDLE;
   phase = BossPhase.NORMAL;
   attack?: BossAttackDefinition;
+  attackDirection = 1;
+  attackTargetX = 0;
   attackElapsed = 0;
   hitRegistered = false;
   private timer = 1200;
   private attackCount = 0;
   private comboRemaining = 0;
+  private latestDirection = 1;
+  private latestTargetX = 0;
 
   reset(): void {
     this.state = BossState.IDLE;
     this.phase = BossPhase.NORMAL;
     this.attack = undefined;
+    this.attackDirection = 1;
+    this.attackTargetX = 0;
     this.attackElapsed = 0;
     this.hitRegistered = false;
     this.timer = 1200;
     this.attackCount = 0;
     this.comboRemaining = 0;
+    this.latestDirection = 1;
+    this.latestTargetX = 0;
   }
 
-  step(delta: number, hp: number, maxHp: number, distance: number, direction: number): BossFrame {
+  step(
+    delta: number,
+    hp: number,
+    maxHp: number,
+    distance: number,
+    direction: number,
+    targetX: number,
+  ): BossFrame {
+    this.latestDirection = direction;
+    this.latestTargetX = targetX;
     const previousPhase = this.phase;
     const hpRatio = hp / maxHp;
     if (hpRatio <= BOSS.phase3Threshold) this.phase = BossPhase.ENRAGED;
@@ -153,6 +170,8 @@ export class BossAI {
     const pattern = PATTERNS[this.phase];
     this.attack = BOSS_ATTACKS[pattern[this.attackCount % pattern.length]];
     this.attackCount += 1;
+    this.attackDirection = this.latestDirection;
+    this.attackTargetX = this.latestTargetX;
     this.state = BossState.TELEGRAPH;
     this.timer = this.attack.startup * (this.comboRemaining < BOSS.phases[this.phase].comboLength ? 0.72 : 1);
   }

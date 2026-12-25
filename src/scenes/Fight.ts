@@ -38,9 +38,10 @@ interface PlayerState {
   dodgeElapsed: number;
   dodgeRecovery: number;
   dodgeDirection: number;
-  shield: ShieldType;
+  guard: ShieldType | null;
   shieldDurability: number;
   shieldBroken: number;
+  guardExhausted: number;
   shieldHeldTime: number;
   counterWindow: number;
 }
@@ -75,8 +76,7 @@ export class Fight extends Phaser.Scene {
   private queueTime = 0;
   private staminaSpentAt = 0;
   private freeze = 0;
-  private shieldWasHeld = false;
-  private shieldBrokenTimer = 0;
+  private lastGuardInput: ShieldType | null = null;
   private paused = false;
   private gameOver = false;
   private pauseObjects: Phaser.GameObjects.GameObject[] = [];
@@ -105,9 +105,10 @@ export class Fight extends Phaser.Scene {
       dodgeElapsed: DODGE.duration,
       dodgeRecovery: 0,
       dodgeDirection: 1,
-      shield: ShieldType.HIGH,
+      guard: null,
       shieldDurability: SHIELD.maxDurability,
       shieldBroken: 0,
+      guardExhausted: 0,
       shieldHeldTime: 0,
       counterWindow: 0,
     };
@@ -120,8 +121,7 @@ export class Fight extends Phaser.Scene {
     this.queueTime = 0;
     this.staminaSpentAt = this.time.now;
     this.freeze = 0;
-    this.shieldWasHeld = false;
-    this.shieldBrokenTimer = 0;
+    this.lastGuardInput = null;
     this.paused = false;
     this.gameOver = false;
     this.particles = [];
@@ -169,20 +169,24 @@ export class Fight extends Phaser.Scene {
     this.updatePlayer(input, dt);
 
     const bossDirection = this.player.x >= this.bossX ? 1 : -1;
-    const canTrackPlayer =
-      this.bossAI.state !== BossState.ATTACK &&
-      this.bossAI.state !== BossState.RECOVERY &&
-      (this.bossAI.state !== BossState.TELEGRAPH || BOSS.trackPlayerDuringTelegraph);
-    if (canTrackPlayer) {
-      this.bossFace = bossDirection;
-    }
+    const attackLocked =
+      this.bossAI.state === BossState.TELEGRAPH ||
+      this.bossAI.state === BossState.ATTACK ||
+      this.bossAI.state === BossState.RECOVERY;
+    if (!attackLocked) this.bossFace = bossDirection;
     const bossFrame = this.bossAI.step(
       dt,
       this.bossHp,
       BOSS.hp,
       Math.abs(this.player.x - this.bossX),
       bossDirection,
+      this.player.x,
     );
+    if (
+      this.bossAI.state === BossState.TELEGRAPH ||
+      this.bossAI.state === BossState.ATTACK ||
+      this.bossAI.state === BossState.RECOVERY
+    ) this.bossFace = this.bossAI.attackDirection;
     this.bossX += bossFrame.moveX * dt / 1000;
     this.bossX = Phaser.Math.Clamp(this.bossX, ARENA.left + 12, ARENA.right - 12);
     if (bossFrame.phaseChanged) {
@@ -210,22 +214,15 @@ export class Fight extends Phaser.Scene {
     p.hurt = Math.max(0, p.hurt - dt);
     p.hitInvulnerable = Math.max(0, p.hitInvulnerable - dt);
     p.dodgeRecovery = Math.max(0, p.dodgeRecovery - dt);
+    const shieldWasBroken = p.shieldBroken > 0;
     p.shieldBroken = Math.max(0, p.shieldBroken - dt);
     p.counterWindow = Math.max(0, p.counterWindow - dt);
-    if (this.shieldBrokenTimer > 0) {
-      this.shieldBrokenTimer = Math.max(0, this.shieldBrokenTimer - dt);
-      if (this.shieldBrokenTimer === 0) p.shieldDurability = SHIELD.maxDurability;
-    }
+    p.guardExhausted = Math.max(0, p.guardExhausted - dt);
+    if (shieldWasBroken && p.shieldBroken === 0) p.shieldDurability = SHIELD.maxDurability;
+    this.updateGuard(input.guard, dt);
 
-    if (input.shield && !this.shieldWasHeld) p.shieldHeldTime = 0;
-    else if (input.shield) p.shieldHeldTime += dt;
-    this.shieldWasHeld = input.shield;
     if (p.attack.phase === 'IDLE' && p.dodgeRemaining === 0 && p.hurt === 0 && input.moveX === 0) {
       p.face = this.bossX >= p.x ? 1 : -1;
-    }
-    if (input.switchShield && p.shieldBroken === 0) {
-      p.shield = p.shield === ShieldType.HIGH ? ShieldType.LOW : ShieldType.HIGH;
-      audioManager.play('menu');
     }
 
     if (input.dodge) this.queueAction('dodge');
@@ -244,7 +241,7 @@ export class Fight extends Phaser.Scene {
     } else if (p.dodgeRecovery > 0) {
       p.dodgeRecovery = Math.max(0, p.dodgeRecovery - dt);
     } else if (p.hurt === 0 && p.attack.phase === 'IDLE') {
-      if (this.queue === 'dodge' && p.stamina >= DODGE.cost && p.shieldBroken === 0) {
+      if (this.queue === 'dodge' && p.stamina >= DODGE.cost) {
         p.stamina -= DODGE.cost;
         this.staminaSpentAt = this.time.now;
         p.dodgeRemaining = DODGE.duration;
@@ -283,6 +280,54 @@ export class Fight extends Phaser.Scene {
     p.x = Phaser.Math.Clamp(p.x, ARENA.left, ARENA.right);
   }
 
+  private updateGuard(requested: ShieldType | null, dt: number): void {
+    const p = this.player;
+    const newlyPressed = requested !== null && requested !== this.lastGuardInput;
+    this.lastGuardInput = requested;
+
+    if (requested === null) {
+      p.guard = null;
+      p.shieldHeldTime = 0;
+      return;
+    }
+
+    if (p.shieldBroken > 0 || p.guardExhausted > 0) {
+      p.guard = null;
+      return;
+    }
+
+    if (p.guard !== requested) {
+      if (!newlyPressed || p.stamina < SHIELD.raiseStaminaCost) {
+        p.guard = null;
+        if (newlyPressed && p.stamina < SHIELD.raiseStaminaCost) {
+          this.showMessage('NOT ENOUGH ENERGY', 500);
+        }
+        return;
+      }
+
+      p.stamina -= SHIELD.raiseStaminaCost;
+      this.staminaSpentAt = this.time.now;
+      p.guard = requested;
+      p.shieldHeldTime = 0;
+    }
+
+    p.shieldHeldTime += dt;
+    const drain = SHIELD.holdStaminaDrain * dt / 1000;
+    if (p.stamina <= drain) {
+      p.stamina = 0;
+      p.guard = null;
+      p.guardExhausted = SHIELD.exhaustedDuration;
+      p.shieldHeldTime = 0;
+      this.staminaSpentAt = this.time.now;
+      this.showMessage('GUARD EXHAUSTED', 800);
+      audioManager.play('break');
+      return;
+    }
+
+    p.stamina -= drain;
+    this.staminaSpentAt = this.time.now;
+  }
+
   private queueAction(action: QueuedAction): void {
     this.queue = action;
     this.queueTime = 180;
@@ -315,7 +360,7 @@ export class Fight extends Phaser.Scene {
     this.bossAI.hitRegistered = true;
     const dodging = this.isInvulnerable();
     if (dodging) {
-      if (attack.defense === 'DODGE') {
+      if (attack.type === BossAttackType.RISING_STRIKE) {
         this.particles.push(...this.makeBurst(this.player.x, ARENA.floor - 25, 0x79d7de, 12));
         this.openCounterWindow();
         this.bossAI.stagger(SHIELD.counterStagger);
@@ -327,16 +372,12 @@ export class Fight extends Phaser.Scene {
       return;
     }
 
-    if (attack.defense === 'DODGE') {
-      this.damagePlayer(attack.damage);
-      return;
-    }
-
     const correctShield =
-      input.shield &&
-      this.player.shield === attack.defense &&
+      input.guard === attack.defense &&
+      this.player.guard === attack.defense &&
       this.player.face === -this.bossFace &&
       this.player.shieldBroken === 0 &&
+      this.player.guardExhausted === 0 &&
       this.player.shieldDurability > 0 &&
       this.player.stamina >= SHIELD.blockStaminaCost;
     if (correctShield) {
@@ -388,7 +429,8 @@ export class Fight extends Phaser.Scene {
 
   private breakShield(): void {
     this.player.shieldBroken = SHIELD.breakDuration;
-    this.shieldBrokenTimer = SHIELD.breakDuration;
+    this.player.guard = null;
+    this.player.shieldHeldTime = 0;
     this.player.stamina = Math.max(0, this.player.stamina - SHIELD.failedBlockStaminaCost);
     this.particles.push(...this.makeBurst(this.player.x, ARENA.floor - 30, 0xf29a55, 14));
     this.showMessage('SHIELD BROKEN', 1000);
@@ -557,10 +599,11 @@ export class Fight extends Phaser.Scene {
       bossHp: this.bossHp,
       bossMaxHp: BOSS.hp,
       phase: this.bossAI.phase,
-      shield: this.player.shield,
+      guard: this.player.guard,
       durability: this.player.shieldDurability,
       maxDurability: SHIELD.maxDurability,
       shieldBroken: this.player.shieldBroken > 0,
+      guardExhausted: this.player.guardExhausted > 0,
     });
   }
 
@@ -571,8 +614,13 @@ export class Fight extends Phaser.Scene {
     const color = isSweep ? 0xffab42 : attack.type === BossAttackType.OVERHEAD ? 0xff4c46 : 0x80e0e5;
     g.fillStyle(color, 0.3);
     const y = isSweep ? ARENA.floor - 31 : attack.type === BossAttackType.OVERHEAD ? ARENA.floor - 6 : ARENA.floor - 62;
-    g.fillRect(this.bossX, y, this.bossFace * attack.range, 5);
-    g.fillStyle(color, 0.55).fillRect(this.bossX + this.bossFace * attack.range - 3, y - 2, 6, 9);
+    g.fillRect(this.bossX, y, this.bossAI.attackDirection * attack.range, 5);
+    const targetDistance = Math.min(
+      Math.abs(this.bossAI.attackTargetX - this.bossX),
+      attack.range,
+    );
+    const targetX = this.bossX + this.bossAI.attackDirection * targetDistance;
+    g.fillStyle(color, 0.55).fillRect(targetX - 3, y - 2, 6, 9);
   }
 
   private drawFighter(
@@ -620,11 +668,11 @@ export class Fight extends Phaser.Scene {
     g.fillStyle(isBoss ? 0xc7b5a2 : 0xf2d5cb);
     g.fillRect(x + face * 1 * unit, y + 3 * unit, 4 * unit, 2 * unit);
 
-    if (!isBoss && playerState.shieldBroken === 0 && playerState.shieldDurability > 0 &&
-      (this.shieldWasHeld || playerState.attack.phase === 'IDLE')) {
-      const shieldColor = playerState.shield === ShieldType.HIGH ? 0x65b6c1 : 0xd4a15b;
-      g.fillStyle(shieldColor, this.shieldWasHeld ? 0.9 : 0.45);
-      const shieldY = playerState.shield === ShieldType.HIGH ? y + 4 * unit : y + 18 * unit;
+    if (!isBoss && playerState.guard !== null && playerState.shieldBroken === 0 &&
+      playerState.guardExhausted === 0 && playerState.shieldDurability > 0) {
+      const shieldColor = playerState.guard === ShieldType.UPPER ? 0x65b6c1 : 0xd4a15b;
+      g.fillStyle(shieldColor, 0.9);
+      const shieldY = playerState.guard === ShieldType.UPPER ? y + 4 * unit : y + 18 * unit;
       g.fillRect(x + face * 8 * unit, shieldY, 5 * unit, 9 * unit);
     }
 

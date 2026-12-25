@@ -26,19 +26,22 @@ Values below are defined in `src/config/balance.ts`. Times are milliseconds, ran
 | Dodge speed / stamina | 260 / 22 |
 | Dodge recovery | 140 |
 | Shield durability | 4 hits |
-| Correct block stamina | 12 |
+| Guard raise cost | 6 stamina |
+| Guard hold drain | 18 stamina / second |
+| Correct block stamina | 8 |
 | Failed block stamina penalty | 14 |
 | Perfect guard window | 110 |
 | Shield break recovery | 1800 |
+| Empty-energy guard lockout | 1200 |
 | Counter window / bonus | 700 ms / 1.5× |
 
 ## GRUSS attacks
 
 | Attack | Defense | Startup | Active | Recovery | Damage | Range |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Overhead | HIGH | 780 | 140 | 830 | 27 | 78 |
-| Sweep | LOW | 620 | 170 | 710 | 19 | 108 |
-| Rising strike | Dodge | 850 | 130 | 960 | 25 | 74 |
+| Overhead | UPPER | 780 | 140 | 830 | 27 | 78 |
+| Sweep | MIDDLE | 620 | 170 | 710 | 19 | 108 |
+| Rising strike | MIDDLE | 850 | 130 | 960 | 25 | 74 |
 
 ## Phases
 
@@ -48,4 +51,4 @@ Values below are defined in `src/config/balance.ts`. Times are milliseconds, ran
 | II — Aggressive | 65% or lower | 1.18× | 0.78× | 2 | 470 |
 | III — Enraged | 30% or lower | 1.36× | 0.62× | 3 | 260 |
 
-GRUSS stops retargeting when a telegraph begins (`trackPlayerDuringTelegraph: false`) and keeps the attack facing locked through the active and recovery windows.
+GRUSS snapshots the player's position and facing direction as each telegraph begins. It does not move or retarget for that attack. The telegraph marks the locked target; a new snapshot is taken only when the next combo attack begins. Guarding costs energy to raise, drains energy while held, and costs additional energy when blocking.

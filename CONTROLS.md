@@ -9,17 +9,17 @@ Keyboard bindings are editable in Settings and saved in browser local storage. K
 | Light attack | J |
 | Heavy attack | K |
 | Dodge | Space |
-| Hold guard | L |
-| Switch HIGH/LOW guard | Q |
+| Hold middle guard | L |
+| Hold upper guard | I |
 | Pause | Escape |
 
 ## Touch
 
-On touch-capable browsers, move with the left virtual joystick. The right-side buttons are GUARD (hold), LIGHT, SWAP, DODGE, PAUSE, and HEAVY. Multiple pointers are supported so one finger can move while another presses an action.
+On touch-capable browsers, move with the left virtual joystick. The right-side buttons are MIDDLE, UPPER, LIGHT, DODGE, PAUSE, and HEAVY. Hold one guard button to raise that shield; energy drains while it is held. Multiple pointers are supported so one finger can move while another presses an action.
 
 ## Defense guide
 
-- HIGH guard blocks overheads.
-- LOW guard blocks sweeps.
-- Dodge through the rising strike.
+- UPPER guard blocks overheads.
+- MIDDLE guard blocks sweeps and rising strikes.
+- Dodge can evade any attack when timed correctly.
 - A well-timed matching guard creates a counter opening.

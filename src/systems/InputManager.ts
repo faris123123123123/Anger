@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import type { ControlBindings } from '../config/controls';
+import { ShieldType } from '../config/balance';
+import type { ShieldType as ShieldTypeValue } from '../config/balance';
 import { KeyboardManager } from './KeyboardManager';
 import { MobileControls } from './MobileControls';
 
@@ -8,8 +10,7 @@ export interface GameInputState {
   lightAttack: boolean;
   heavyAttack: boolean;
   dodge: boolean;
-  shield: boolean;
-  switchShield: boolean;
+  guard: ShieldTypeValue | null;
   pause: boolean;
 }
 
@@ -30,7 +31,8 @@ export class InputManager {
     const mobileLight = this.mobile.consumePressed('lightAttack');
     const mobileHeavy = this.mobile.consumePressed('heavyAttack');
     const mobileDodge = this.mobile.consumePressed('dodge');
-    const mobileSwitchShield = this.mobile.consumePressed('switchShield');
+    const guardUpper = this.keyboard.isDown('guardUpper') || this.mobile.isHeld('guardUpper');
+    const guardMiddle = this.keyboard.isDown('guardMiddle') || this.mobile.isHeld('guardMiddle');
     const mobilePause = this.mobile.consumePressed('pause');
 
     return {
@@ -38,8 +40,11 @@ export class InputManager {
       lightAttack: this.keyboard.justDown('lightAttack') || mobileLight,
       heavyAttack: this.keyboard.justDown('heavyAttack') || mobileHeavy,
       dodge: this.keyboard.justDown('dodge') || mobileDodge,
-      shield: this.keyboard.isDown('shield') || this.mobile.isHeld('shield'),
-      switchShield: this.keyboard.justDown('switchShield') || mobileSwitchShield,
+      guard: guardUpper === guardMiddle
+        ? null
+        : guardUpper
+          ? ShieldType.UPPER
+          : ShieldType.MIDDLE,
       pause: this.keyboard.justDown('pause') || mobilePause,
     };
   }

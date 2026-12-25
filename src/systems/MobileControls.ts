@@ -4,9 +4,9 @@ import type { ControlAction } from '../config/controls';
 const JOYSTICK_RADIUS = 34;
 const DEAD_ZONE = 0.15;
 const ACTIONS: Array<{ action: ControlAction; label: string; x: number; y: number }> = [
-  { action: 'shield', label: 'GUARD', x: 356, y: 205 },
+  { action: 'guardMiddle', label: 'MIDDLE', x: 356, y: 205 },
   { action: 'lightAttack', label: 'LIGHT', x: 414, y: 205 },
-  { action: 'switchShield', label: 'SWAP', x: 356, y: 148 },
+  { action: 'guardUpper', label: 'UPPER', x: 356, y: 148 },
   { action: 'dodge', label: 'DODGE', x: 414, y: 148 },
   { action: 'pause', label: 'PAUSE', x: 356, y: 91 },
   { action: 'heavyAttack', label: 'HEAVY', x: 414, y: 91 },

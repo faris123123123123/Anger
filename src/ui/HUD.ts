@@ -9,10 +9,11 @@ export interface HudState {
   bossHp: number;
   bossMaxHp: number;
   phase: BossPhase;
-  shield: ShieldType;
+  guard: ShieldType | null;
   durability: number;
   maxDurability: number;
   shieldBroken: boolean;
+  guardExhausted: boolean;
 }
 
 export class HUD {
@@ -49,9 +50,15 @@ export class HUD {
     this.shieldLabel.setText(
       state.shieldBroken
         ? 'SHIELD BROKEN'
-        : `${state.shield === ShieldType.HIGH ? 'HIGH' : 'LOW'} SHIELD`,
+        : state.guardExhausted
+          ? 'GUARD EXHAUSTED'
+          : state.guard === null
+            ? 'GUARD READY'
+            : `${state.guard === ShieldType.UPPER ? 'UPPER' : 'MIDDLE'} GUARD`,
     );
-    this.shieldLabel.setColor(state.shieldBroken ? '#ff7770' : '#e5e3eb');
+    this.shieldLabel.setColor(
+      state.shieldBroken || state.guardExhausted ? '#ff7770' : '#e5e3eb',
+    );
   }
 
   private drawBar(

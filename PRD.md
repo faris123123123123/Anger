@@ -9,7 +9,7 @@ A compact, landscape 2D pixel-art fighting game in which the player learns GRUSS
 - Branded title screen with Play, Settings, How to Play, and FARISHADMADE social link.
 - Fight loop with player health and stamina, one boss health bar, and three boss phases.
 - Three readable boss attacks: overhead, sweep, and rising strike.
-- High/low guard selection, stamina and shield durability, shield break/recovery, perfect-block counter window, and dodge invulnerability.
+- Separate middle/upper guard controls, stamina and shared shield durability, energy-based anti-spam lockout, perfect-block counter window, and dodge invulnerability.
 - User-remappable keyboard controls with duplicate/invalid-key prevention and local persistence.
 - Mobile joystick and multi-pointer action controls on touch-capable browsers.
 - Pause, restart, return-to-menu, victory, and defeat flows.
