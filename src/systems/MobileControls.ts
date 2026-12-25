@@ -1,15 +1,16 @@
 import Phaser from 'phaser';
 import type { ControlAction } from '../config/controls';
+import { viewportManager } from './ViewportManager';
 
 const JOYSTICK_RADIUS = 34;
 const DEAD_ZONE = 0.15;
-const ACTIONS: Array<{ action: ControlAction; label: string; x: number; y: number }> = [
-  { action: 'guardMiddle', label: 'MIDDLE', x: 356, y: 205 },
-  { action: 'lightAttack', label: 'LIGHT', x: 414, y: 205 },
-  { action: 'guardUpper', label: 'UPPER', x: 356, y: 148 },
-  { action: 'dodge', label: 'DODGE', x: 414, y: 148 },
-  { action: 'pause', label: 'PAUSE', x: 356, y: 91 },
-  { action: 'heavyAttack', label: 'HEAVY', x: 414, y: 91 },
+const ACTIONS: Array<{ action: ControlAction; label: string }> = [
+  { action: 'guardMiddle', label: 'MIDDLE' },
+  { action: 'lightAttack', label: 'LIGHT' },
+  { action: 'guardUpper', label: 'UPPER' },
+  { action: 'dodge', label: 'DODGE' },
+  { action: 'pause', label: 'PAUSE' },
+  { action: 'heavyAttack', label: 'HEAVY' },
 ];
 
 export class MobileControls {
@@ -18,13 +19,17 @@ export class MobileControls {
   private readonly knob: Phaser.GameObjects.Arc;
   private readonly buttons: Phaser.GameObjects.GameObject[] = [];
   private readonly pointerActions = new Map<number, ControlAction>();
+  private readonly buttonCenters = new Map<ControlAction, { x: number; y: number }>();
   private readonly pressed = new Set<ControlAction>();
   private readonly held = new Set<ControlAction>();
+  private readonly unsubscribeViewport: () => void;
   private joystickPointer?: number;
   private moveX = 0;
 
   constructor(private readonly scene: Phaser.Scene) {
-    this.enabled = scene.sys.game.device.input.touch;
+    this.enabled = scene.sys.game.device.input.touch ||
+      navigator.maxTouchPoints > 0 ||
+      window.matchMedia('(pointer: coarse)').matches;
     if (this.enabled) scene.input.addPointer(2);
     this.base = scene.add.circle(54, 207, JOYSTICK_RADIUS, 0x7d8290, 0.2)
       .setStrokeStyle(2, 0xe9e9ee, 0.55)
@@ -36,13 +41,13 @@ export class MobileControls {
       .setDepth(21)
       .setVisible(this.enabled);
 
-    for (const { action, label, x, y } of ACTIONS) {
-      const circle = scene.add.circle(x, y, 22, 0x311a25, 0.72)
+    for (const { action, label } of ACTIONS) {
+      const circle = scene.add.circle(0, 0, 22, 0x311a25, 0.72)
         .setStrokeStyle(2, 0xc65353, 0.8)
         .setScrollFactor(0)
         .setDepth(20)
         .setVisible(this.enabled);
-      const text = scene.add.text(x, y, label, {
+      const text = scene.add.text(0, 0, label, {
         fontFamily: 'monospace',
         fontSize: '7px',
         color: '#ffffff',
@@ -52,6 +57,7 @@ export class MobileControls {
       circle.setData('action', action);
     }
 
+    this.unsubscribeViewport = viewportManager.subscribe(this.layout);
     scene.input.on('pointerdown', this.onPointerDown, this);
     scene.input.on('pointermove', this.onPointerMove, this);
     scene.input.on('pointerup', this.onPointerEnd, this);
@@ -76,13 +82,20 @@ export class MobileControls {
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
     if (!this.enabled || pointer.button !== 0) return;
-    if (pointer.x < 150 && pointer.y > 140 && this.joystickPointer === undefined) {
+    const point = this.controlPoint(pointer);
+    if (point.x < this.base.x + 72 &&
+      point.y > this.base.y - 42 &&
+      this.joystickPointer === undefined) {
       this.joystickPointer = pointer.id;
-      this.updateJoystick(pointer);
+      this.updateJoystick(point);
       return;
     }
 
-    const button = ACTIONS.find(({ x, y }) => Phaser.Math.Distance.Between(pointer.x, pointer.y, x, y) <= 25);
+    const button = ACTIONS.find(({ action }) => {
+      const center = this.buttonCenters.get(action);
+      return center !== undefined &&
+        Phaser.Math.Distance.Between(point.x, point.y, center.x, center.y) <= 25;
+    });
     if (!button) return;
     this.pointerActions.set(pointer.id, button.action);
     this.held.add(button.action);
@@ -90,7 +103,7 @@ export class MobileControls {
   }
 
   private onPointerMove(pointer: Phaser.Input.Pointer): void {
-    if (pointer.id === this.joystickPointer) this.updateJoystick(pointer);
+    if (pointer.id === this.joystickPointer) this.updateJoystick(this.controlPoint(pointer));
   }
 
   private onPointerEnd(pointer: Phaser.Input.Pointer): void {
@@ -107,7 +120,15 @@ export class MobileControls {
     }
   }
 
-  private updateJoystick(pointer: Phaser.Input.Pointer): void {
+  private controlPoint(pointer: Phaser.Input.Pointer): { x: number; y: number } {
+    const camera = this.scene.cameras.main;
+    return {
+      x: pointer.x - camera.scrollX,
+      y: pointer.y - camera.scrollY,
+    };
+  }
+
+  private updateJoystick(pointer: { x: number; y: number }): void {
     const dx = pointer.x - this.base.x;
     const dy = pointer.y - this.base.y;
     const distance = Math.hypot(dx, dy);
@@ -126,8 +147,25 @@ export class MobileControls {
     this.knob.setPosition(this.base.x, this.base.y);
   }
 
+  private readonly layout = (): void => {
+    const bounds = viewportManager.fixedBounds;
+    this.base.setPosition(bounds.safeLeft + 48, bounds.safeBottom - 61);
+    this.knob.setPosition(this.base.x, this.base.y);
+    this.buttonCenters.clear();
+    ACTIONS.forEach(({ action }, index) => {
+      const x = bounds.safeRight - (index % 2 === 0 ? 48 : 104);
+      const y = bounds.safeBottom - 52 - Math.floor(index / 2) * 47;
+      this.buttonCenters.set(action, { x, y });
+      const circle = this.buttons[index * 2] as Phaser.GameObjects.Arc;
+      const text = this.buttons[index * 2 + 1] as Phaser.GameObjects.Text;
+      circle.setPosition(x, y);
+      text.setPosition(x, y);
+    });
+  };
+
   private destroy(): void {
     this.releaseAll();
+    this.unsubscribeViewport();
     this.scene.input.off('pointerdown', this.onPointerDown, this);
     this.scene.input.off('pointermove', this.onPointerMove, this);
     this.scene.input.off('pointerup', this.onPointerEnd, this);

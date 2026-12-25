@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { audioManager, SFX_ASSETS } from '../systems/AudioManager';
 import { fullscreenManager } from '../systems/FullscreenManager';
 import { settingsManager } from '../systems/SettingsManager';
+import { viewportManager } from '../systems/ViewportManager';
 
 export class MainMenu extends Phaser.Scene {
   constructor() {
@@ -15,6 +16,7 @@ export class MainMenu extends Phaser.Scene {
   }
 
   create(): void {
+    viewportManager.layoutCamera(this);
     audioManager.setSettings(settingsManager.getSettings());
     audioManager.startMusic('menu');
     audioManager.bindScene(this);
@@ -71,20 +73,22 @@ export class MainMenu extends Phaser.Scene {
   }
 
   private drawBackdrop(): void {
+    const bounds = viewportManager.bounds;
+    const width = bounds.right - bounds.left;
     const g = this.add.graphics();
     g.fillGradientStyle(0x17121d, 0x17121d, 0x09090f, 0x09090f, 1);
-    g.fillRect(0, 0, 480, 270);
-    g.fillStyle(0x39212c, 0.65).fillRect(0, 176, 480, 2);
-    g.fillStyle(0x211923, 0.95).fillRect(0, 178, 480, 92);
+    g.fillRect(bounds.left, bounds.top, width, bounds.bottom - bounds.top);
+    g.fillStyle(0x39212c, 0.65).fillRect(bounds.left, 176, width, 2);
+    g.fillStyle(0x211923, 0.95).fillRect(bounds.left, 178, width, bounds.bottom - 178);
     for (let i = 0; i < 38; i += 1) {
-      const x = (i * 83 + 17) % 480;
+      const x = bounds.left + ((i * 83 + 17) % width);
       const y = 18 + ((i * 47) % 148);
       const star = this.add.rectangle(x, y, i % 5 === 0 ? 2 : 1, i % 5 === 0 ? 2 : 1, 0xd7b4aa, 0.25 + (i % 4) * 0.12);
       this.tweens.add({ targets: star, alpha: 0.15, duration: 800 + (i % 6) * 250, yoyo: true, repeat: -1 });
     }
     g.fillStyle(0x30212a, 0.7);
-    for (let x = 0; x < 480; x += 74) {
-      const height = 28 + ((x * 7) % 38);
+    for (let x = Math.floor(bounds.left / 74) * 74; x < bounds.right; x += 74) {
+      const height = 28 + (Math.abs(x * 7) % 38);
       g.fillRect(x + 10, 178 - height, 45, height);
       g.fillStyle(0x120f17, 0.7).fillRect(x + 17, 184 - height, 4, 5);
       g.fillStyle(0x30212a, 0.7);
@@ -123,7 +127,8 @@ export class MainMenu extends Phaser.Scene {
       this.tweens.add({ targets: [background, text], scale: 1, duration: 80 });
     });
     background.on('pointerdown', () => {
-      audioManager.startMusic('menu');
+      audioManager.startMusic();
+      audioManager.play('menu');
       this.tweens.add({
         targets: [background, text],
         scale: 0.96,
@@ -135,7 +140,6 @@ export class MainMenu extends Phaser.Scene {
   }
 
   private go(scene: string): void {
-    if (scene !== 'Fight') audioManager.playSFX('uiOpen');
     this.cameras.main.fadeOut(220, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       this.scene.start(scene);

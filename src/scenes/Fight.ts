@@ -18,6 +18,7 @@ import type { AttackRuntime } from '../systems/CombatSystem';
 import { InputManager } from '../systems/InputManager';
 import type { GameInputState } from '../systems/InputManager';
 import { settingsManager } from '../systems/SettingsManager';
+import { viewportManager } from '../systems/ViewportManager';
 import { HUD } from '../ui/HUD';
 
 type PlayerMove = typeof PLAYER_ATTACKS[keyof typeof PLAYER_ATTACKS];
@@ -88,12 +89,16 @@ export class Fight extends Phaser.Scene {
   private particles: Particle[] = [];
   private messageTime = 0;
   private settings!: GameSettings;
+  private overlayTitle?: string;
+  private overlayItems: Array<{ button: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text }> = [];
+  private unsubscribeViewport?: () => void;
 
   constructor() {
     super('Fight');
   }
 
   create(): void {
+    viewportManager.layoutCamera(this);
     this.settings = settingsManager.getSettings();
     audioManager.setSettings(this.settings);
     audioManager.startMusic('boss');
@@ -149,6 +154,7 @@ export class Fight extends Phaser.Scene {
       stroke: '#120d14',
       strokeThickness: 3,
     }).setOrigin(0.5).setDepth(12);
+    this.unsubscribeViewport = viewportManager.subscribe(this.onViewportResize);
     this.draw(0);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
   }
@@ -638,7 +644,15 @@ export class Fight extends Phaser.Scene {
     buttons: Array<{ label: string; callback: () => void }>,
   ): void {
     this.clearOverlay();
-    const shade = this.add.rectangle(240, 135, ARENA.width, ARENA.height, 0x09080d, 0.78)
+    const bounds = viewportManager.bounds;
+    const shade = this.add.rectangle(
+      (bounds.left + bounds.right) / 2,
+      (bounds.top + bounds.bottom) / 2,
+      bounds.right - bounds.left,
+      bounds.bottom - bounds.top,
+      0x09080d,
+      0.78,
+    )
       .setDepth(30).setInteractive();
     const heading = this.add.text(240, 76, title, {
       fontFamily: 'monospace',
@@ -647,9 +661,10 @@ export class Fight extends Phaser.Scene {
       align: 'center',
     }).setOrigin(0.5).setDepth(31);
     this.pauseObjects.push(shade, heading);
-    const startY = buttons.length === 4 ? 113 : 131;
+    this.overlayTitle = title;
+    this.overlayItems = [];
     buttons.forEach(({ label, callback }, index) => {
-      const y = startY + index * 29;
+      const y = 113 + index * 29;
       const button = this.add.rectangle(240, y, 132, 22, 0x3c202b, 0.98)
         .setStrokeStyle(1, 0x8e4a56)
         .setDepth(31)
@@ -663,12 +678,33 @@ export class Fight extends Phaser.Scene {
       button.on('pointerout', () => button.setFillStyle(0x3c202b));
       button.on('pointerdown', callback);
       this.pauseObjects.push(button, text);
+      this.overlayItems.push({ button, text });
     });
+    this.layoutOverlay();
   }
 
   private clearOverlay(): void {
     this.pauseObjects.forEach((object) => object.destroy());
     this.pauseObjects = [];
+    this.overlayItems = [];
+    this.overlayTitle = undefined;
+  }
+
+  private layoutOverlay(): void {
+    if (!this.overlayTitle || this.pauseObjects.length === 0) return;
+    const bounds = viewportManager.bounds;
+    const centerX = (bounds.safeLeft + bounds.safeRight) / 2;
+    const centerY = (bounds.top + bounds.bottom) / 2;
+    const shade = this.pauseObjects[0] as Phaser.GameObjects.Rectangle;
+    const heading = this.pauseObjects[1] as Phaser.GameObjects.Text;
+    shade.setPosition(centerX, centerY)
+      .setSize(bounds.right - bounds.left, bounds.bottom - bounds.top);
+    heading.setPosition(centerX, centerY - 59);
+    const startY = centerY + (this.overlayItems.length === 4 ? -22 : -4);
+    this.overlayItems.forEach(({ button, text }, index) => {
+      button.setPosition(centerX, startY + index * 29);
+      text.setPosition(centerX, startY + index * 29);
+    });
   }
 
   private showMessage(text: string, duration: number): void {
@@ -712,19 +748,20 @@ export class Fight extends Phaser.Scene {
 
   private draw(time: number): void {
     const g = this.graphics.clear();
+    const bounds = viewportManager.bounds;
     g.fillGradientStyle(0x17121d, 0x17121d, 0x0c0a10, 0x0c0a10, 1);
-    g.fillRect(0, 0, ARENA.width, ARENA.height);
+    g.fillRect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
     g.fillStyle(0x251d2b, 0.85);
-    for (let x = 0; x < ARENA.width; x += 64) {
+    for (let x = Math.floor(bounds.left / 64) * 64; x < bounds.right; x += 64) {
       const height = 66 + ((x * 3) % 38);
       g.fillRect(x + 8, ARENA.floor - height, 42, height);
       g.fillStyle(0x120f17, 0.8).fillRect(x + 15, ARENA.floor - height + 12, 4, 6);
       g.fillStyle(0x251d2b, 0.85);
     }
-    g.fillStyle(0x4a2b35, 0.5).fillRect(0, ARENA.floor - 1, ARENA.width, 2);
-    g.fillStyle(0x16131c).fillRect(0, ARENA.floor, ARENA.width, ARENA.height - ARENA.floor);
-    for (let x = 0; x < ARENA.width; x += 32) {
-      g.lineStyle(1, 0x28222e, 0.6).lineBetween(x, ARENA.floor + 2, x - 15, ARENA.height);
+    g.fillStyle(0x4a2b35, 0.5).fillRect(bounds.left, ARENA.floor - 1, bounds.right - bounds.left, 2);
+    g.fillStyle(0x16131c).fillRect(bounds.left, ARENA.floor, bounds.right - bounds.left, bounds.bottom - ARENA.floor);
+    for (let x = Math.floor(bounds.left / 32) * 32; x < bounds.right; x += 32) {
+      g.lineStyle(1, 0x28222e, 0.6).lineBetween(x, ARENA.floor + 2, x - 15, bounds.bottom);
     }
 
     this.drawTelegraph(g);
@@ -754,12 +791,27 @@ export class Fight extends Phaser.Scene {
     const color = isSweep ? 0xffab42 : attack.type === BossAttackType.OVERHEAD ? 0xff4c46 : 0x80e0e5;
     g.fillStyle(color, 0.3);
     const y = isSweep ? ARENA.floor - 31 : attack.type === BossAttackType.OVERHEAD ? ARENA.floor - 6 : ARENA.floor - 62;
-    g.fillRect(this.bossX, y, this.bossAI.attackDirection * attack.range, 5);
+    const bounds = viewportManager.bounds;
+    const attackEndX = Phaser.Math.Clamp(
+      this.bossX + this.bossAI.attackDirection * attack.range,
+      bounds.left,
+      bounds.right,
+    );
+    g.fillRect(
+      Math.min(this.bossX, attackEndX),
+      y,
+      Math.abs(attackEndX - this.bossX),
+      5,
+    );
     const targetDistance = Math.min(
       Math.abs(this.bossAI.attackTargetX - this.bossX),
       attack.range,
     );
-    const targetX = this.bossX + this.bossAI.attackDirection * targetDistance;
+    const targetX = Phaser.Math.Clamp(
+      this.bossX + this.bossAI.attackDirection * targetDistance,
+      bounds.left + 3,
+      bounds.right - 3,
+    );
     g.fillStyle(color, 0.55).fillRect(targetX - 3, y - 2, 6, 9);
   }
 
@@ -844,5 +896,13 @@ export class Fight extends Phaser.Scene {
 
   private onShutdown(): void {
     this.clearOverlay();
+    this.unsubscribeViewport?.();
+    this.unsubscribeViewport = undefined;
   }
+
+  private readonly onViewportResize = (): void => {
+    viewportManager.layoutCamera(this);
+    this.message?.setPosition(240, viewportManager.bounds.top + 76);
+    this.layoutOverlay();
+  };
 }

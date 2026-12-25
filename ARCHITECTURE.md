@@ -18,6 +18,8 @@ The original project started directly in `Fight`. `Fight.ts` owned input, moveme
 - `src/systems/BossAI.ts` — boss states, attack sequences, and three health phases.
 - `src/systems/SettingsManager.ts` — local-storage validation and persistence.
 - `src/systems/AudioManager.ts` — synthesized ambient music and sound effects.
+- `src/systems/FullscreenManager.ts` — browser fullscreen API and CSS fullscreen fallback.
+- `src/systems/ViewportManager.ts` — shared canvas resize lifecycle, camera framing, and safe-area bounds.
 - `src/ui/HUD.ts` — health, stamina, phase, and guard display.
 - `src/config/` — control defaults and combat balance/settings.
 
@@ -28,6 +30,8 @@ The lobby starts `Fight`; settings and instructions are separate scenes. Fight r
 ## Persistence and lifecycle
 
 Controls and settings use separate versionless local-storage keys (`anger-controls`, `anger-settings`). Stored values are parsed and validated; invalid data falls back to defaults. Keyboard and pointer listeners are removed on scene shutdown. Restart constructs fresh player and boss state.
+
+The renderer keeps the 480×270 arena as its logical design space. The resize-mode canvas fills its parent; `ViewportManager` scales the camera to preserve proportions and includes a small framing margin without changing collision boundaries. It coalesces window, container, orientation, visual-viewport, and pixel-density notifications, then updates active cameras and safe-area-aware HUD/touch anchors without restarting scenes. The portrait prompt is CSS-only, and fullscreen uses the browser API when permitted with the existing pseudo-fullscreen fallback.
 
 ## Deployment
 

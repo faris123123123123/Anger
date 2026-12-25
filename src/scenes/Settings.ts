@@ -4,6 +4,7 @@ import type { ControlAction } from '../config/controls';
 import type { GameSettings } from '../config/settings';
 import { audioManager } from '../systems/AudioManager';
 import { settingsManager } from '../systems/SettingsManager';
+import { viewportManager } from '../systems/ViewportManager';
 
 type SettingsPage = 'AUDIO' | 'CONTROLS' | 'GAMEPLAY';
 
@@ -23,6 +24,7 @@ export class Settings extends Phaser.Scene {
   }
 
   create(): void {
+    viewportManager.layoutCamera(this);
     this.cameras.main.setBackgroundColor('#100d15');
     audioManager.bindScene(this);
     this.add.text(240, 20, 'SETTINGS', this.style(18, '#f2e9ed')).setOrigin(0.5);
