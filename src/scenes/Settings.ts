@@ -166,7 +166,12 @@ export class Settings extends Phaser.Scene {
         } else {
           this.controllerInput.remapVersusAction(waiting.slot, waiting.action, button);
         }
-        this.controllerSettings = this.controllerInput.getSettings();
+        this.controllerSettings = waiting.kind === 'story'
+          ? this.controllerInput.getSettings()
+          : source.getSettings();
+        this.controllerInput.setSettings(this.controllerSettings);
+        this.controllerInputP1.setSettings(this.controllerSettings);
+        this.controllerInputP2.setSettings(this.controllerSettings);
         if (!saveControllerSettings(this.controllerSettings)) {
           this.status.setText('STORAGE UNAVAILABLE');
         } else {
@@ -254,6 +259,8 @@ export class Settings extends Phaser.Scene {
         };
         saveControllerSettings(this.controllerSettings);
         this.controllerInput.setSettings(this.controllerSettings);
+        this.controllerInputP1.setSettings(this.controllerSettings);
+        this.controllerInputP2.setSettings(this.controllerSettings);
         this.waitingControllerAction = undefined;
         this.renderPage();
         this.status.setText('CONTROLLER SETTINGS RESET');
@@ -327,8 +334,9 @@ export class Settings extends Phaser.Scene {
       };
       slots.forEach(({ slot, label, x }, slotIndex) => {
         const input = slotIndex === 0 ? this.controllerInputP1 : this.controllerInputP2;
-        this.add.rectangle(x, 141, 218, 156, 0x1d1720, 0.92)
+        const card = this.add.rectangle(x, 141, 218, 156, 0x1d1720, 0.92)
           .setStrokeStyle(1, 0x5a3a45);
+        this.panel.add(card);
         this.addPanelText(x, 72, label, 9, '#e7a3a8');
         this.addPanelText(
           x,

@@ -367,8 +367,11 @@ export class GamepadInput {
 
   private readonly onConnected = (event: Event): void => {
     const gamepadEvent = event as GamepadEvent;
+    if (this.playerIndex !== undefined && gamepadEvent.gamepad.index !== this.playerIndex) return;
     this.setActive(gamepadEvent.gamepad);
-    this.showNotification('CONTROLLER CONNECTED', gamepadEvent.gamepad.id);
+    if (this.playerIndex === undefined) {
+      this.showNotification('CONTROLLER CONNECTED', gamepadEvent.gamepad.id);
+    }
   };
 
   private readonly onDisconnected = (event: Event): void => {
@@ -376,7 +379,9 @@ export class GamepadInput {
     if (gamepadEvent.gamepad.index === this.activeIndex) {
       this.activeIndex = undefined;
       this.releaseAll();
-      this.showNotification('CONTROLLER DISCONNECTED', 'Reconnect your controller');
+      if (this.playerIndex === undefined) {
+        this.showNotification('CONTROLLER DISCONNECTED', 'Reconnect your controller');
+      }
     }
   };
 
