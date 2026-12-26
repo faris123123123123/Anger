@@ -1,10 +1,79 @@
 export type CharacterId = 'anger' | 'ember' | 'gruss';
 
-const KIT = '\nSerang · Gelombang · Ultimate';
+export const VERSUS_RULES = {
+  hp: 100,
+  energyRegen: 4,
+  energyFromDamage: 1,
+  attackerEnergyMultiplier: 1.2,
+  damageKnockback: 14,
+  damageInvulnerability: 0.24,
+  jumpVelocity: 250,
+  gravity: 680,
+  heavyDamageSoundThreshold: 20,
+} as const;
+
 export const CHARACTERS = {
-  anger: { name: 'ANGER', color: 0x9b363b, fx: 0xe8e2d4, info: 'Pendekar pedang' + KIT },
-  ember: { name: 'EMBER', color: 0xe4621f, fx: 0xff8a1f, info: 'Penyihir api' + KIT },
-  gruss: { name: 'GRUSS', color: 0x4d5a6b, fx: 0x9d7bff, info: 'Raksasa palu' + KIT },
+  anger: { name: 'ANGER', color: 0x9b363b, fx: 0xe8e2d4, info: 'Serang: Dash tebas\nSkill: 3x tebas\nUltimate: Mengamuk' },
+  ember: { name: 'EMBER', color: 0xe4621f, fx: 0xff8a1f, info: 'Serang: Pukulan api\nSkill: Bola api\nUltimate: Hujan meteor' },
+  gruss: { name: 'GRUSS', color: 0x4d5a6b, fx: 0x9d7bff, info: 'Serang: Ayun palu\nSkill: Perisai penuh\nUltimate: Gempa' },
+} as const;
+
+export const VERSUS_STATS = {
+  anger: {
+    speed: 110,
+    lightDamage: 9,
+    lightCooldown: 0.8,
+    dashDistance: 50,
+    dashDuration: 0.14,
+    dashHitMargin: 12,
+    skillDamage: 4,
+    skillCooldown: 3,
+    skillHits: 3,
+    skillDuration: 0.45,
+    skillRange: 48,
+    skillAnimationDuration: 0.18,
+    ultDuration: 5,
+    ultSpeedMultiplier: 1.6,
+    ultCooldownMultiplier: 0.6,
+  },
+  ember: {
+    speed: 95,
+    lightDamage: 6,
+    lightCooldown: 0.45,
+    lightRange: 44,
+    lightAnimationDuration: 0.22,
+    skillDamage: 10,
+    skillCooldown: 1.5,
+    skillAnimationDuration: 0.2,
+    projectileSpeed: 230,
+    projectileSpawnOffset: 14,
+    projectileYoffset: 2,
+    projectileHitRadius: 12,
+    projectileHeightTolerance: 40,
+    ultDamage: 28,
+    ultRadius: 45,
+    meteorWarning: 1,
+    meteorFallDuration: 0.45,
+    meteorImpactDuration: 0.22,
+    meteorSpawnY: -30,
+    meteorFloorOffset: 12,
+    ultAnimationDuration: 0.35,
+  },
+  gruss: {
+    speed: 65,
+    lightDamage: 13,
+    lightCooldown: 1,
+    lightWindup: 0.35,
+    lightRange: 58,
+    lightAnimationDuration: 0.3,
+    shieldDuration: 1.5,
+    shieldCooldown: 6,
+    quakeWindup: 1.2,
+    quakeDamage: 30,
+    quakeRange: 110,
+    quakeGroundTolerance: 3,
+    quakeAnimationDuration: 0.35,
+  },
 } as const;
 
 export type Pose = { t?: number; walking?: boolean; attack?: number; flash?: boolean };
@@ -14,8 +83,10 @@ export function drawCharacter(g: Phaser.GameObjects.Graphics, id: CharacterId, x
   const { t = 0, walking = false, attack = 0, flash = false } = pose;
   const c = CHARACTERS[id];
   const body = flash ? 0xffffff : c.color;
-  const step = walking ? Math.round(Math.sin(t * 14) * 4) : 0;
-  const by = y - Math.round(walking ? Math.abs(Math.sin(t * 14)) * 2 : Math.sin(t * 3) + 1);
+  const walkRate = id === 'gruss' ? 7 : 14;
+  const step = walking ? Math.round(Math.sin(t * walkRate) * (id === 'gruss' ? 2 : 4)) : 0;
+  const bounce = id === 'gruss' ? 1 : 2;
+  const by = y - Math.round(walking ? Math.abs(Math.sin(t * walkRate)) * bounce : Math.sin(t * 3) + 1);
   const bx = x + Math.round(face * attack * 7);
   const side = (offset: number, width: number) => (face > 0 ? bx + offset : bx - offset - width);
   // Ayunan senjata: dari atas ke depan.
