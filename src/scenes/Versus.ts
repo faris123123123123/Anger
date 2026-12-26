@@ -145,9 +145,8 @@ export class Versus extends Phaser.Scene {
 
     const keyboard = this.input.keyboard!;
     keyboard.addCapture(['LEFT', 'RIGHT', 'UP', 'DOWN', 'SPACE']);
-    keyboard.on('keydown-ESC', this.onMenuKey, this);
-    keyboard.on('keydown-R', this.onRematchKey, this);
-    keyboard.on('keydown-C', this.onCharactersKey, this);
+    keyboard.on('keydown', this.onKeyboardCommand, this);
+    window.addEventListener('keydown', this.onEscape);
     window.addEventListener('blur', this.releaseKeys);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
@@ -490,6 +489,16 @@ export class Versus extends Phaser.Scene {
     }
   };
 
+  private readonly onKeyboardCommand = (event: KeyboardEvent): void => {
+    if (event.repeat) return;
+    if (event.code === 'KeyR') this.onRematchKey();
+    else if (event.code === 'KeyC') this.onCharactersKey();
+  };
+
+  private readonly onEscape = (event: KeyboardEvent): void => {
+    if (event.code === 'Escape' && !event.repeat && this.scene.isActive()) this.onMenuKey();
+  };
+
   private openPause(): void {
     this.paused = true;
     audioManager.pauseMusic();
@@ -568,11 +577,10 @@ export class Versus extends Phaser.Scene {
 
   private onShutdown(): void {
     const keyboard = this.input.keyboard;
-    keyboard?.off('keydown-ESC', this.onMenuKey, this);
-    keyboard?.off('keydown-R', this.onRematchKey, this);
-    keyboard?.off('keydown-C', this.onCharactersKey, this);
+    keyboard?.off('keydown', this.onKeyboardCommand, this);
     keyboard?.resetKeys();
     keyboard?.removeCapture(['LEFT', 'RIGHT', 'UP', 'DOWN', 'SPACE']);
+    window.removeEventListener('keydown', this.onEscape);
     window.removeEventListener('blur', this.releaseKeys);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
   }

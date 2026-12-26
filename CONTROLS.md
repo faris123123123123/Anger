@@ -2,6 +2,8 @@
 
 Keyboard bindings are editable in Settings and saved in browser local storage. Story controls and both 1v1 players have separate bindings. Keys must be supported single keys or named keys, and every action must have a unique binding.
 
+Use **Up/Down + Enter** to navigate the main menu; **Space** also confirms. In character select, **Enter** starts the match and **Escape** returns to the menu.
+
 | Action | Default |
 | --- | --- |
 | Move left | A |

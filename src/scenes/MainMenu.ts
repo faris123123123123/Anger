@@ -17,6 +17,8 @@ export class MainMenu extends Phaser.Scene {
   private screenShake = true;
   private inputManager!: InputManager;
   private menuIndex = 0;
+  private transitioning = false;
+  private readonly pendingMenuKeys = new Set<'up' | 'down' | 'confirm' | 'back'>();
   private menuButtons: Array<{ background: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text; callback: () => void }> = [];
 
   constructor() {
@@ -30,6 +32,15 @@ export class MainMenu extends Phaser.Scene {
   }
 
   create(): void {
+    this.hoveredButton = '';
+    this.lastScene = -1;
+    this.timelineOffset = 0;
+    this.currentTime = 0;
+    this.menuIndex = 0;
+    this.transitioning = false;
+    this.pendingMenuKeys.clear();
+    this.menuButtons = [];
+
     const settings = settingsManager.getSettings();
     this.visualEffects = settings.visualEffects;
     this.screenShake = settings.screenShake;
@@ -37,6 +48,11 @@ export class MainMenu extends Phaser.Scene {
     audioManager.startMusic('menu');
     audioManager.bindScene(this);
     this.inputManager = new InputManager(this, settingsManager.getControls());
+    const keyboard = this.input.keyboard!;
+    keyboard.on('keydown', this.onMenuKeyDown, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      keyboard.off('keydown', this.onMenuKeyDown, this);
+    });
     this.drawBackdrop();
     this.leftArt = this.add.graphics().setDepth(1);
     this.rightArt = this.add.graphics().setDepth(1);
@@ -96,8 +112,24 @@ export class MainMenu extends Phaser.Scene {
     const direction = this.inputManager.getMenuDirection();
     if (direction === 'up') this.moveMenuFocus(-1);
     if (direction === 'down') this.moveMenuFocus(1);
-    if (this.inputManager.menuConfirmPressed()) this.activateMenuFocus();
-    if (this.inputManager.menuBackPressed()) this.advanceLobbyScene();
+    const keyboardConfirm = this.pendingMenuKeys.delete('confirm');
+    const keyboardBack = this.pendingMenuKeys.delete('back');
+    if (this.pendingMenuKeys.delete('up')) this.moveMenuFocus(-1);
+    if (this.pendingMenuKeys.delete('down')) this.moveMenuFocus(1);
+    if (this.inputManager.menuConfirmPressed() || keyboardConfirm) {
+      this.activateMenuFocus();
+    }
+    if (this.inputManager.menuBackPressed() || keyboardBack) {
+      this.advanceLobbyScene();
+    }
+  }
+
+  private onMenuKeyDown(event: KeyboardEvent): void {
+    if (event.repeat) return;
+    if (event.code === 'ArrowUp') this.pendingMenuKeys.add('up');
+    else if (event.code === 'ArrowDown') this.pendingMenuKeys.add('down');
+    else if (event.code === 'Enter' || event.code === 'Space') this.pendingMenuKeys.add('confirm');
+    else if (event.code === 'Escape') this.pendingMenuKeys.add('back');
   }
 
   private drawBackdrop(): void {
@@ -274,13 +306,18 @@ export class MainMenu extends Phaser.Scene {
       this.tweens.add({ targets: [background, text], scale: 1, duration: 80 });
     });
     background.on('pointerdown', () => {
+      if (this.transitioning) return;
+      this.transitioning = true;
       audioManager.startMusic('menu');
       this.tweens.add({
         targets: [background, text],
         scale: 0.96,
         duration: 60,
         yoyo: true,
-        onComplete: callback,
+        onComplete: () => {
+          this.transitioning = false;
+          callback();
+        },
       });
     });
     this.menuButtons.push({ background, text, callback });
@@ -315,6 +352,8 @@ export class MainMenu extends Phaser.Scene {
   }
 
   private go(scene: string): void {
+    if (this.transitioning) return;
+    this.transitioning = true;
     if (scene !== 'Fight') audioManager.playSFX('uiOpen');
     this.cameras.main.fadeOut(220, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
