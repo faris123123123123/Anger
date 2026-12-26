@@ -28,6 +28,8 @@ The default story mappings are:
 
 The controller settings page allows every story combat action to be remapped. Conflicting assignments are rejected. Keyboard and touch controls remain available and can be used simultaneously.
 
+The 1v1 settings have a separate **1V1 PAD** tab. Player 1 uses gamepad index 0 and Player 2 uses gamepad index 1. Left/right movement, jump, hit, skill, and ultimate can be remapped independently for each player.
+
 ## Settings
 
 Controller settings are versionless JSON stored in local storage under `anger-controller-settings`. Values are sanitized on load. Supported settings are enable/disable, radial deadzone, sensitivity, vibration enable/disable, and vibration intensity.

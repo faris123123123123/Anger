@@ -8,6 +8,8 @@ import {
 } from '../config/characters';
 import { audioManager } from '../systems/AudioManager';
 import { settingsManager } from '../systems/SettingsManager';
+import { GamepadInput } from '../systems/GamepadInput';
+import type { VersusControllerAction } from '../systems/GamepadInput';
 
 type Fighter = {
   id: CharacterId;
@@ -34,6 +36,8 @@ type Fighter = {
   hurt: number;
   walking: boolean;
   keys: Record<string, Phaser.Input.Keyboard.Key>;
+  controller?: GamepadInput;
+  controllerSlot: 'p1' | 'p2';
 };
 
 type Projectile =
@@ -67,7 +71,14 @@ export class Versus extends Phaser.Scene {
 
   create(): void {
     const controls = settingsManager.getVersusControls();
-    const make = (id: CharacterId, x: number, face: number, map: Record<string, string>): Fighter => ({
+    const make = (
+      id: CharacterId,
+      x: number,
+      face: number,
+      map: Record<string, string>,
+      controllerSlot: 'p1' | 'p2',
+      controllerIndex: number,
+    ): Fighter => ({
       id,
       name: CHARACTERS[id].name,
       x,
@@ -92,6 +103,8 @@ export class Versus extends Phaser.Scene {
       hurt: 0,
       walking: false,
       keys: this.input.keyboard!.addKeys(map) as Fighter['keys'],
+      controllerSlot,
+      controller: new GamepadInput(this, controllerIndex),
     });
 
     this.over = false;
@@ -106,11 +119,11 @@ export class Versus extends Phaser.Scene {
       make(this.registry.get('p1') ?? 'anger', 110, 1, {
         left: controls.p1Left, right: controls.p1Right, jump: controls.p1Jump,
         hit: controls.p1Hit, skill: controls.p1Skill, ult: controls.p1Ult,
-      }),
+      }, 'p1', 0),
       make(this.registry.get('p2') ?? 'ember', 370, -1, {
         left: controls.p2Left, right: controls.p2Right, jump: controls.p2Jump,
         hit: controls.p2Hit, skill: controls.p2Skill, ult: controls.p2Ult,
-      }),
+      }, 'p2', 1),
     ];
     this.g = this.add.graphics();
     this.hud = this.add.text(240, 34, '', {
@@ -141,7 +154,14 @@ export class Versus extends Phaser.Scene {
   }
 
   update(_t: number, delta: number): void {
+    if (!this.paused && this.fighters.some((fighter) => fighter.controller?.pausePressed())) {
+      this.openPause();
+      return;
+    }
     if (this.paused) {
+      if (this.fighters.some((fighter) => fighter.controller?.pausePressed())) {
+        this.closePause();
+      }
       this.draw();
       return;
     }
@@ -162,6 +182,8 @@ export class Versus extends Phaser.Scene {
 
   private step(f: Fighter, foe: Fighter, dt: number): void {
     const down = Phaser.Input.Keyboard.JustDown;
+    const controllerPressed = (action: VersusControllerAction): boolean =>
+      f.controller?.consumeVersusPressed(f.controllerSlot, action) ?? false;
     f.lightCooldown = Math.max(0, f.lightCooldown - dt);
     f.skillCooldown = Math.max(0, f.skillCooldown - dt);
     f.shieldCooldown = Math.max(0, f.shieldCooldown - dt);
@@ -224,7 +246,7 @@ export class Versus extends Phaser.Scene {
       return;
     }
 
-    if (down(f.keys.skill) && f.skillCooldown <= 0) {
+    if ((down(f.keys.skill) || controllerPressed('skill')) && f.skillCooldown <= 0) {
       if (f.id === 'anger') {
         f.skillCooldown = VERSUS_STATS.anger.skillCooldown;
         f.comboElapsed = 0;
@@ -251,7 +273,7 @@ export class Versus extends Phaser.Scene {
       }
     }
 
-    if (down(f.keys.ult) && f.energy >= 100) {
+    if ((down(f.keys.ult) || controllerPressed('ult')) && f.energy >= 100) {
       if (f.id === 'anger') {
         f.energy = 0;
         f.rageRemaining = VERSUS_STATS.anger.ultDuration;
@@ -282,21 +304,25 @@ export class Versus extends Phaser.Scene {
       }
     }
 
-    const move = Number(f.keys.right.isDown) - Number(f.keys.left.isDown);
+    const keyboardMove = Number(f.keys.right.isDown) - Number(f.keys.left.isDown);
+    const controllerMove =
+      (f.controller?.getVersusMoveX(f.controllerSlot, 'right') ?? 0) -
+      (f.controller?.getVersusMoveX(f.controllerSlot, 'left') ?? 0);
+    const move = Phaser.Math.Clamp(keyboardMove + controllerMove, -1, 1);
     f.walking = move !== 0 && f.y >= FLOOR;
     if (move) f.face = move;
     const speed = f.id === 'anger'
       ? VERSUS_STATS.anger.speed * (f.rageRemaining > 0 ? VERSUS_STATS.anger.ultSpeedMultiplier : 1)
       : VERSUS_STATS[f.id].speed;
     f.x = Phaser.Math.Clamp(f.x + move * speed * dt, 16, 464);
-    if (down(f.keys.jump) && f.y >= FLOOR) {
+    if ((down(f.keys.jump) || controllerPressed('jump')) && f.y >= FLOOR) {
       f.vy = -VERSUS_RULES.jumpVelocity;
       audioManager.playSFX('playerDodge');
     }
     f.vy += VERSUS_RULES.gravity * dt;
     f.y = Math.min(FLOOR, f.y + f.vy * dt);
 
-    if (down(f.keys.hit) && f.lightCooldown <= 0) {
+    if ((down(f.keys.hit) || controllerPressed('hit')) && f.lightCooldown <= 0) {
       if (f.id === 'anger') {
         f.lightCooldown = VERSUS_STATS.anger.lightCooldown * (f.rageRemaining > 0
           ? VERSUS_STATS.anger.ultCooldownMultiplier

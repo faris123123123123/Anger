@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { ControlAction } from '../config/controls';
 
 export type ControllerType = 'PLAYSTATION' | 'XBOX' | 'GENERIC';
+export type VersusControllerAction = 'left' | 'right' | 'jump' | 'hit' | 'skill' | 'ult';
 
 export interface ControllerSettings {
   enabled: boolean;
@@ -10,6 +11,10 @@ export interface ControllerSettings {
   vibrationEnabled: boolean;
   vibrationIntensity: number;
   mappings: Partial<Record<ControlAction, number>>;
+  versusMappings: {
+    p1: Partial<Record<VersusControllerAction, number>>;
+    p2: Partial<Record<VersusControllerAction, number>>;
+  };
 }
 
 export const DEFAULT_CONTROLLER_SETTINGS: ControllerSettings = {
@@ -19,6 +24,10 @@ export const DEFAULT_CONTROLLER_SETTINGS: ControllerSettings = {
   vibrationEnabled: false,
   vibrationIntensity: 0.5,
   mappings: {},
+  versusMappings: {
+    p1: { left: 14, right: 15, jump: 12, hit: 2, skill: 3, ult: 5 },
+    p2: { left: 14, right: 15, jump: 12, hit: 2, skill: 3, ult: 5 },
+  },
 };
 
 const CONTROLLER_KEY = 'anger-controller-settings';
@@ -26,7 +35,16 @@ const CONTROLLER_KEY = 'anger-controller-settings';
 export function loadControllerSettings(): ControllerSettings {
   try {
     const raw = window.localStorage.getItem(CONTROLLER_KEY);
-    if (!raw) return { ...DEFAULT_CONTROLLER_SETTINGS, mappings: {} };
+    if (!raw) {
+      return {
+        ...DEFAULT_CONTROLLER_SETTINGS,
+        mappings: {},
+        versusMappings: {
+          p1: { ...DEFAULT_CONTROLLER_SETTINGS.versusMappings.p1 },
+          p2: { ...DEFAULT_CONTROLLER_SETTINGS.versusMappings.p2 },
+        },
+      };
+    }
     const value = JSON.parse(raw) as Partial<ControllerSettings>;
     return {
       enabled: typeof value.enabled === 'boolean' ? value.enabled : true,
@@ -45,10 +63,25 @@ export function loadControllerSettings(): ControllerSettings {
       mappings: value.mappings && typeof value.mappings === 'object'
         ? value.mappings
         : {},
+      versusMappings: {
+        p1: value.versusMappings?.p1 && typeof value.versusMappings.p1 === 'object'
+          ? value.versusMappings.p1
+          : { ...DEFAULT_CONTROLLER_SETTINGS.versusMappings.p1 },
+        p2: value.versusMappings?.p2 && typeof value.versusMappings.p2 === 'object'
+          ? value.versusMappings.p2
+          : { ...DEFAULT_CONTROLLER_SETTINGS.versusMappings.p2 },
+      },
     };
   } catch (error) {
     console.warn('Unable to load controller settings.', error);
-    return { ...DEFAULT_CONTROLLER_SETTINGS, mappings: {} };
+    return {
+      ...DEFAULT_CONTROLLER_SETTINGS,
+      mappings: {},
+      versusMappings: {
+        p1: { ...DEFAULT_CONTROLLER_SETTINGS.versusMappings.p1 },
+        p2: { ...DEFAULT_CONTROLLER_SETTINGS.versusMappings.p2 },
+      },
+    };
   }
 }
 
@@ -73,8 +106,11 @@ export class GamepadInput {
   private notification?: Phaser.GameObjects.Container;
   private navCooldown = 0;
   private reconnectPulse = false;
+  private readonly playerIndex?: number;
 
-  constructor(private readonly scene: Phaser.Scene) {
+  constructor(private readonly scene: Phaser.Scene, playerIndex?: number) {
+    this.playerIndex = playerIndex;
+    if (playerIndex !== undefined) this.activeIndex = playerIndex;
     window.addEventListener('gamepadconnected', this.onConnected);
     window.addEventListener('gamepaddisconnected', this.onDisconnected);
     scene.events.on(Phaser.Scenes.Events.UPDATE, this.update, this);
@@ -82,11 +118,25 @@ export class GamepadInput {
   }
 
   getSettings(): ControllerSettings {
-    return { ...this.settings, mappings: { ...this.settings.mappings } };
+    return {
+      ...this.settings,
+      mappings: { ...this.settings.mappings },
+      versusMappings: {
+        p1: { ...this.settings.versusMappings.p1 },
+        p2: { ...this.settings.versusMappings.p2 },
+      },
+    };
   }
 
   setSettings(settings: ControllerSettings): void {
-    this.settings = { ...settings, mappings: { ...settings.mappings } };
+    this.settings = {
+      ...settings,
+      mappings: { ...settings.mappings },
+      versusMappings: {
+        p1: { ...settings.versusMappings.p1 },
+        p2: { ...settings.versusMappings.p2 },
+      },
+    };
   }
 
   getActiveType(): ControllerType {
@@ -124,6 +174,37 @@ export class GamepadInput {
       value = left + right;
     }
     return Phaser.Math.Clamp(value * this.settings.sensitivity, -1, 1);
+  }
+
+  getVersusMoveX(slot: 'p1' | 'p2', action: 'left' | 'right'): number {
+    const gamepad = this.getActiveGamepad();
+    if (!gamepad) return 0;
+    const mapped = this.settings.versusMappings[slot][action];
+    if (typeof mapped === 'number' && gamepad.buttons[mapped]?.pressed) return 1;
+    if (action === 'left') return this.readAxis(gamepad, 0) < -this.settings.deadzone ? 1 : 0;
+    return this.readAxis(gamepad, 0) > this.settings.deadzone ? 1 : 0;
+  }
+
+  isVersusHeld(slot: 'p1' | 'p2', action: VersusControllerAction): boolean {
+    const index = this.settings.versusMappings[slot][action];
+    return typeof index === 'number' &&
+      Boolean(this.getActiveGamepad()?.buttons[index]?.pressed);
+  }
+
+  consumeVersusPressed(slot: 'p1' | 'p2', action: VersusControllerAction): boolean {
+    const index = this.settings.versusMappings[slot][action];
+    if (typeof index !== 'number') return false;
+    const pressed = this.pressed.has(index);
+    this.pressed.delete(index);
+    return pressed;
+  }
+
+  remapVersusAction(
+    slot: 'p1' | 'p2',
+    action: VersusControllerAction,
+    buttonIndex: number,
+  ): void {
+    this.settings.versusMappings[slot][action] = buttonIndex;
   }
 
   isHeld(action: ControlAction): boolean {
@@ -232,7 +313,7 @@ export class GamepadInput {
     const gamepads = navigator.getGamepads?.() ?? [];
     let gamepad: Gamepad | null = null;
     if (this.activeIndex !== undefined) gamepad = gamepads[this.activeIndex] ?? null;
-    if (!gamepad) {
+    if (!gamepad && this.playerIndex === undefined) {
       gamepad = Array.from(gamepads).find((candidate): candidate is Gamepad => Boolean(candidate)) ?? null;
       if (gamepad) this.setActive(gamepad);
     }

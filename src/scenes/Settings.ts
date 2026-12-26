@@ -14,10 +14,20 @@ import {
   saveControllerSettings,
 } from '../systems/GamepadInput';
 import type { ControllerSettings } from '../systems/GamepadInput';
+import type { VersusControllerAction } from '../systems/GamepadInput';
 
-type SettingsPage = 'AUDIO' | 'CONTROLS' | 'CONTROLLER' | 'VERSUS_CONTROLS' | 'GAMEPLAY';
+type SettingsPage =
+  | 'AUDIO'
+  | 'CONTROLS'
+  | 'CONTROLLER'
+  | 'VERSUS_CONTROLS'
+  | 'VERSUS_CONTROLLER'
+  | 'GAMEPLAY';
 type WaitingFor = { kind: 'story'; action: ControlAction } |
   { kind: 'versus'; action: VersusControlAction };
+type WaitingControllerFor =
+  | { kind: 'story'; action: ControlAction }
+  | { kind: 'versus'; slot: 'p1' | 'p2'; action: VersusControllerAction };
 
 const VERSUS_ACTION_LABELS: Record<VersusControlAction, string> = {
   p1Left: 'LEFT',
@@ -43,9 +53,11 @@ export class Settings extends Phaser.Scene {
   private panel!: Phaser.GameObjects.Container;
   private status!: Phaser.GameObjects.Text;
   private waitingFor?: WaitingFor;
-  private waitingControllerAction?: ControlAction;
+  private waitingControllerAction?: WaitingControllerFor;
   private controllerSettings!: ControllerSettings;
   private controllerInput!: GamepadInput;
+  private controllerInputP1!: GamepadInput;
+  private controllerInputP2!: GamepadInput;
   private settingsTabIndex = 0;
 
   constructor() {
@@ -64,24 +76,33 @@ export class Settings extends Phaser.Scene {
     this.add.text(240, 20, 'SETTINGS', this.style(18, '#f2e9ed')).setOrigin(0.5);
     this.panel = this.add.container(0, 0);
     this.controllerInput = new GamepadInput(this);
+    this.controllerInputP1 = new GamepadInput(this, 0);
+    this.controllerInputP2 = new GamepadInput(this, 1);
     this.controllerSettings = this.controllerInput.getSettings();
 
     const tabs: { page: SettingsPage; label: string; x: number }[] = [
-      { page: 'AUDIO', label: 'AUDIO', x: 55 },
-      { page: 'CONTROLS', label: 'CONTROLS', x: 155 },
-      { page: 'CONTROLLER', label: 'CONTROLLER', x: 217 },
-      { page: 'VERSUS_CONTROLS', label: 'KONTROL 1V1', x: 281 },
-      { page: 'GAMEPLAY', label: 'GAMEPLAY', x: 419 },
+      { page: 'AUDIO', label: 'AUDIO', x: 44 },
+      { page: 'CONTROLS', label: 'CONTROLS', x: 112 },
+      { page: 'CONTROLLER', label: 'CONTROLLER', x: 186 },
+      { page: 'VERSUS_CONTROLS', label: '1V1 KEYS', x: 266 },
+      { page: 'VERSUS_CONTROLLER', label: '1V1 PAD', x: 342 },
+      { page: 'GAMEPLAY', label: 'GAMEPLAY', x: 438 },
     ];
     tabs.forEach(({ page, label, x }, tabIndex) => {
-      const button = this.add.text(x, 48, label, this.style(8, '#d59299'))
+      const width = label === 'CONTROLLER' || label === '1V1 KEYS' || label === '1V1 PAD' ? 70 : 60;
+      const tab = this.add.rectangle(x, 48, width, 18, 0x281821, 0.95)
+        .setStrokeStyle(1, 0x77404a)
+        .setInteractive({ useHandCursor: true });
+      const button = this.add.text(x, 48, label, this.style(7, '#d59299'))
         .setOrigin(0.5).setInteractive({ useHandCursor: true });
-      button.on('pointerdown', () => {
+      const activate = () => {
         this.page = page;
         this.settingsTabIndex = tabIndex;
         this.waitingFor = undefined;
         this.renderPage();
-      });
+      };
+      tab.on('pointerdown', activate);
+      button.on('pointerdown', activate);
     });
     this.status = this.add.text(240, 235, '', this.style(7, '#c78b90')).setOrigin(0.5);
     this.makeButton(171, 258, 'BACK', () => this.back());
@@ -95,7 +116,14 @@ export class Settings extends Phaser.Scene {
 
   update(): void {
     if (!this.waitingControllerAction) {
-      const pages: SettingsPage[] = ['AUDIO', 'CONTROLS', 'CONTROLLER', 'VERSUS_CONTROLS', 'GAMEPLAY'];
+      const pages: SettingsPage[] = [
+        'AUDIO',
+        'CONTROLS',
+        'CONTROLLER',
+        'VERSUS_CONTROLS',
+        'VERSUS_CONTROLLER',
+        'GAMEPLAY',
+      ];
       const direction = this.controllerInput.getMenuDirection();
       if (direction === 'left' || direction === 'right') {
         const step = direction === 'left' ? -1 : 1;
@@ -108,20 +136,36 @@ export class Settings extends Phaser.Scene {
       if (this.controllerInput.menuBackPressed()) this.back();
     }
     if (this.waitingControllerAction) {
-      const button = this.controllerInput.getFirstPressedButton();
+      const source = this.waitingControllerAction.kind === 'versus'
+        ? this.waitingControllerAction.slot === 'p1'
+          ? this.controllerInputP1
+          : this.controllerInputP2
+        : this.controllerInput;
+      const button = source.getFirstPressedButton();
       if (button !== undefined) {
-        const action = this.waitingControllerAction;
-        const conflict = (Object.keys(this.controllerSettings.mappings) as ControlAction[])
-          .find((candidate) =>
-            candidate !== action && this.controllerSettings.mappings[candidate] === button,
-          );
+        const waiting = this.waitingControllerAction;
+        const conflict = waiting.kind === 'story'
+          ? (Object.keys(this.controllerSettings.mappings) as ControlAction[])
+              .find((candidate) =>
+                candidate !== waiting.action &&
+                this.controllerSettings.mappings[candidate] === button,
+              )
+          : (Object.keys(this.controllerSettings.versusMappings[waiting.slot]) as VersusControllerAction[])
+              .find((candidate) =>
+                candidate !== waiting.action &&
+                this.controllerSettings.versusMappings[waiting.slot][candidate] === button,
+              );
         if (conflict) {
           this.status.setText('BUTTON ALREADY ASSIGNED');
           this.waitingControllerAction = undefined;
           this.renderPage();
           return;
         }
-        this.controllerInput.remapAction(action, button);
+        if (waiting.kind === 'story') {
+          this.controllerInput.remapAction(waiting.action, button);
+        } else {
+          this.controllerInput.remapVersusAction(waiting.slot, waiting.action, button);
+        }
         this.controllerSettings = this.controllerInput.getSettings();
         if (!saveControllerSettings(this.controllerSettings)) {
           this.status.setText('STORAGE UNAVAILABLE');
@@ -184,7 +228,8 @@ export class Settings extends Phaser.Scene {
         const button = this.addPanelText(
           x + 28,
           y,
-          this.waitingControllerAction === action
+          (this.waitingControllerAction?.kind === 'story' &&
+            this.waitingControllerAction.action === action)
             ? 'PRESS BUTTON...'
             : typeof mapped === 'number'
               ? `BUTTON ${mapped}`
@@ -193,13 +238,20 @@ export class Settings extends Phaser.Scene {
           '#f4c2c5',
         ).setInteractive({ useHandCursor: true });
         button.on('pointerdown', () => {
-          this.waitingControllerAction = action;
+          this.waitingControllerAction = { kind: 'story', action };
           this.status.setText('PRESS A BUTTON TO ASSIGN · ESC CANCELS');
           this.renderPage();
         });
       });
       this.makePanelButton(240, 224, 'RESET CONTROLLER', () => {
-        this.controllerSettings = { ...DEFAULT_CONTROLLER_SETTINGS, mappings: {} };
+        this.controllerSettings = {
+          ...DEFAULT_CONTROLLER_SETTINGS,
+          mappings: {},
+          versusMappings: {
+            p1: { ...DEFAULT_CONTROLLER_SETTINGS.versusMappings.p1 },
+            p2: { ...DEFAULT_CONTROLLER_SETTINGS.versusMappings.p2 },
+          },
+        };
         saveControllerSettings(this.controllerSettings);
         this.controllerInput.setSettings(this.controllerSettings);
         this.waitingControllerAction = undefined;
@@ -259,6 +311,67 @@ export class Settings extends Phaser.Scene {
         this.renderPage();
         this.status.setText(saved ? 'KONTROL 1V1 DIRESET' : 'STORAGE UNAVAILABLE');
       });
+    } else if (this.page === 'VERSUS_CONTROLLER') {
+      const slots: Array<{ slot: 'p1' | 'p2'; label: string; x: number }> = [
+        { slot: 'p1', label: 'PLAYER 1', x: 120 },
+        { slot: 'p2', label: 'PLAYER 2', x: 360 },
+      ];
+      const actions: VersusControllerAction[] = ['left', 'right', 'jump', 'hit', 'skill', 'ult'];
+      const names: Record<VersusControllerAction, string> = {
+        left: 'MOVE LEFT',
+        right: 'MOVE RIGHT',
+        jump: 'JUMP',
+        hit: 'HIT',
+        skill: 'SKILL',
+        ult: 'ULTIMATE',
+      };
+      slots.forEach(({ slot, label, x }, slotIndex) => {
+        const input = slotIndex === 0 ? this.controllerInputP1 : this.controllerInputP2;
+        this.add.rectangle(x, 141, 218, 156, 0x1d1720, 0.92)
+          .setStrokeStyle(1, 0x5a3a45);
+        this.addPanelText(x, 72, label, 9, '#e7a3a8');
+        this.addPanelText(
+          x,
+          86,
+          input.isConnected() ? input.getControllerName().slice(0, 24) : 'NO CONTROLLER',
+          6,
+          input.isConnected() ? '#9cc5b1' : '#a18e96',
+        );
+        actions.forEach((action, index) => {
+          const y = 106 + index * 18;
+          this.addPanelText(x - 54, y, names[action], 6, '#c9c0cc');
+          const mapped = this.controllerSettings.versusMappings[slot][action];
+          const waiting =
+            this.waitingControllerAction?.kind === 'versus' &&
+            this.waitingControllerAction.slot === slot &&
+            this.waitingControllerAction.action === action;
+          const button = this.addPanelText(
+            x + 48,
+            y,
+            waiting ? 'PRESS...' : typeof mapped === 'number' ? `BUTTON ${mapped}` : 'DEFAULT',
+            7,
+            '#f4c2c5',
+          ).setInteractive({ useHandCursor: true });
+          button.on('pointerdown', () => {
+            this.waitingControllerAction = { kind: 'versus', slot, action };
+            this.status.setText(`P${slotIndex + 1}: PRESS A BUTTON · ESC CANCELS`);
+            this.renderPage();
+          });
+        });
+      });
+      this.makePanelButton(240, 224, 'RESET 1V1 CONTROLLER', () => {
+        this.controllerSettings.versusMappings = {
+          p1: { ...DEFAULT_CONTROLLER_SETTINGS.versusMappings.p1 },
+          p2: { ...DEFAULT_CONTROLLER_SETTINGS.versusMappings.p2 },
+        };
+        saveControllerSettings(this.controllerSettings);
+        this.controllerInput.setSettings(this.controllerSettings);
+        this.controllerInputP1.setSettings(this.controllerSettings);
+        this.controllerInputP2.setSettings(this.controllerSettings);
+        this.waitingControllerAction = undefined;
+        this.renderPage();
+        this.status.setText('1V1 CONTROLLER RESET');
+      });
     } else {
       const settings = settingsManager.getSettings();
       this.toggle('SCREEN SHAKE', 91, settings.screenShake, (value) => this.updateSettings({ screenShake: value }));
@@ -268,7 +381,12 @@ export class Settings extends Phaser.Scene {
     }
 
     this.input.keyboard?.off('keydown', this.onKeyDown, this);
-    if (this.page === 'CONTROLS' || this.page === 'CONTROLLER' || this.page === 'VERSUS_CONTROLS') {
+    if (
+      this.page === 'CONTROLS' ||
+      this.page === 'CONTROLLER' ||
+      this.page === 'VERSUS_CONTROLS' ||
+      this.page === 'VERSUS_CONTROLLER'
+    ) {
       this.input.keyboard?.on('keydown', this.onKeyDown, this);
     }
   }
@@ -381,15 +499,28 @@ export class Settings extends Phaser.Scene {
   }
 
   private makeButton(x: number, y: number, label: string, callback: () => void): void {
-    const button = this.add.text(x, y, label, this.style(8, '#f0d7dc'))
-      .setOrigin(0.5).setInteractive({ useHandCursor: true });
-    button.on('pointerdown', callback);
+    const width = label.length > 12 ? 112 : 82;
+    const background = this.add.rectangle(x, y, width, 20, 0x3c202b, 1)
+      .setStrokeStyle(1, 0x9b5964)
+      .setInteractive({ useHandCursor: true });
+    const text = this.add.text(x, y, label, this.style(8, '#f8edf0')).setOrigin(0.5);
+    background.on('pointerover', () => background.setFillStyle(0x65313b));
+    background.on('pointerout', () => background.setFillStyle(0x3c202b));
+    background.on('pointerdown', callback);
+    text.on('pointerdown', callback);
   }
 
   private makePanelButton(x: number, y: number, label: string, callback: () => void): void {
-    const button = this.addPanelText(x, y, label, 8, '#e7a3a8')
-      .setOrigin(0.5).setInteractive({ useHandCursor: true });
-    button.on('pointerdown', callback);
+    const width = label.length > 14 ? 126 : 104;
+    const background = this.add.rectangle(x, y, width, 20, 0x35212a, 1)
+      .setStrokeStyle(1, 0x77404a)
+      .setInteractive({ useHandCursor: true });
+    const text = this.add.text(x, y, label, this.style(7, '#f1d2d7')).setOrigin(0.5);
+    background.on('pointerover', () => background.setFillStyle(0x56303a));
+    background.on('pointerout', () => background.setFillStyle(0x35212a));
+    background.on('pointerdown', callback);
+    text.on('pointerdown', callback);
+    this.panel.add([background, text]);
   }
 
   private addPanelText(x: number, y: number, text: string, size: number, color: string): Phaser.GameObjects.Text {

@@ -48,6 +48,8 @@ Compatible PlayStation, Xbox, and generic browser gamepads are detected automati
 
 Open **Settings → CONTROLLER** to remap actions, adjust the deadzone and sensitivity, enable vibration, or reset controller settings. Browser and device support varies; use the Controller Settings page to calibrate nonstandard layouts.
 
+For 1v1, open **Settings → 1V1 PAD** to assign controller buttons separately for Player 1 and Player 2. Player 1 uses the first controller and Player 2 uses the second controller.
+
 ## Defense guide
 
 - UPPER guard blocks overheads.
