@@ -45,9 +45,14 @@ export class Versus extends Phaser.Scene {
     this.g = this.add.graphics();
     this.hud = this.add.text(240, 34, '', { fontFamily: 'monospace', fontSize: '8px', color: '#f4edf0', align: 'center' }).setOrigin(0.5, 0);
     this.add.text(240, 246,
-      `P1 ${controls.p1Left}/${controls.p1Right} MOVE · ${controls.p1Jump} JUMP · ${controls.p1Hit} HIT · ${controls.p1Skill} SKILL · ${controls.p1Ult} ULT\nP2 ${controls.p2Left}/${controls.p2Right} MOVE · ${controls.p2Jump} JUMP · ${controls.p2Hit} HIT · ${controls.p2Skill} SKILL · ${controls.p2Ult} ULT\nR REMATCH · C CHARACTERS · ESC MENU`,
+      `P1 ${controls.p1Left}/${controls.p1Right} MOVE · ${controls.p1Jump} JUMP · ${controls.p1Hit} HIT · ${controls.p1Skill} SKILL · ${controls.p1Ult} ULT\nP2 ${controls.p2Left}/${controls.p2Right} MOVE · ${controls.p2Jump} JUMP · ${controls.p2Hit} HIT · ${controls.p2Skill} SKILL · ${controls.p2Ult} ULT\nR REMATCH · C CHARACTERS · CLICK MENU / ESC`,
       { fontFamily: 'monospace', fontSize: '6px', color: '#928b9a', align: 'center', lineSpacing: 1 },
     ).setOrigin(0.5);
+    this.add.text(462, 44, 'MENU', {
+      fontFamily: 'monospace', fontSize: '7px', color: '#f4c2c5',
+      backgroundColor: '#39212c', padding: { x: 4, y: 3 },
+    }).setOrigin(1, 0).setDepth(3).setInteractive({ useHandCursor: true })
+      .on('pointerdown', this.onMenuKey);
     this.countdownText = this.add.text(240, 112, '3', {
       fontFamily: 'monospace', fontSize: '28px', color: '#ffffff', align: 'center',
       stroke: '#120d14', strokeThickness: 4,

@@ -140,6 +140,16 @@ export class Fight extends Phaser.Scene {
     this.messageTime = 0;
     this.graphics = this.add.graphics();
     this.hud = new HUD(this);
+    this.add.text(468, 43, 'MENU', {
+      fontFamily: 'monospace',
+      fontSize: '7px',
+      color: '#f4c2c5',
+      backgroundColor: '#39212c',
+      padding: { x: 4, y: 3 },
+    }).setOrigin(1, 0).setDepth(13).setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => {
+        if (!this.paused && !this.gameOver) this.openPause();
+      });
     this.inputManager = new InputManager(this, settingsManager.getControls());
     this.message = this.add.text(240, 76, '', {
       fontFamily: 'monospace',
