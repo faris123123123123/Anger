@@ -31,6 +31,23 @@ Anger uses hit to dash, skill for a combo, and ultimate for rage. Ember uses ski
 
 On touch-capable browsers, move with the left virtual joystick. The right-side buttons are MIDDLE, UPPER, LIGHT, DODGE, PAUSE, and HEAVY. Hold one guard button to raise that shield; energy drains while it is held. Multiple pointers are supported so one finger can move while another presses an action.
 
+## Controller
+
+Compatible PlayStation, Xbox, and generic browser gamepads are detected automatically. The default story mapping is:
+
+| Action | PlayStation | Xbox | Generic |
+| --- | --- | --- | --- |
+| Move | Left stick / D-pad | Left stick / D-pad | Left stick / D-pad |
+| Light attack | Square | X | Button 2 |
+| Heavy attack | Triangle | Y | Button 3 |
+| Dodge | Circle | B | Button 1 |
+| Upper guard | L1 | LB | Button 4 |
+| Middle guard | L2 | LT | Button 6 |
+| Pause | Options | Menu | Button 9 |
+| Menu confirm / back | Cross / Circle | A / B | Button 0 / 1 |
+
+Open **Settings → CONTROLLER** to remap actions, adjust the deadzone and sensitivity, enable vibration, or reset controller settings. Browser and device support varies; use the Controller Settings page to calibrate nonstandard layouts.
+
 ## Defense guide
 
 - UPPER guard blocks overheads.

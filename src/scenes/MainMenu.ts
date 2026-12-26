@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { audioManager, SFX_ASSETS } from '../systems/AudioManager';
 import { drawCharacter } from '../config/characters';
 import { settingsManager } from '../systems/SettingsManager';
+import { InputManager } from '../systems/InputManager';
 
 export class MainMenu extends Phaser.Scene {
   private leftArt!: Phaser.GameObjects.Graphics;
@@ -14,6 +15,9 @@ export class MainMenu extends Phaser.Scene {
   private currentTime = 0;
   private visualEffects = true;
   private screenShake = true;
+  private inputManager!: InputManager;
+  private menuIndex = 0;
+  private menuButtons: Array<{ background: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text; callback: () => void }> = [];
 
   constructor() {
     super('MainMenu');
@@ -32,6 +36,7 @@ export class MainMenu extends Phaser.Scene {
     audioManager.setSettings(settings);
     audioManager.startMusic('menu');
     audioManager.bindScene(this);
+    this.inputManager = new InputManager(this, settingsManager.getControls());
     this.drawBackdrop();
     this.leftArt = this.add.graphics().setDepth(1);
     this.rightArt = this.add.graphics().setDepth(1);
@@ -88,6 +93,11 @@ export class MainMenu extends Phaser.Scene {
   update(time: number): void {
     this.currentTime = time / 1000 + this.timelineOffset;
     this.renderLobby(this.currentTime);
+    const direction = this.inputManager.getMenuDirection();
+    if (direction === 'up') this.moveMenuFocus(-1);
+    if (direction === 'down') this.moveMenuFocus(1);
+    if (this.inputManager.menuConfirmPressed()) this.activateMenuFocus();
+    if (this.inputManager.menuBackPressed()) this.advanceLobbyScene();
   }
 
   private drawBackdrop(): void {
@@ -273,6 +283,8 @@ export class MainMenu extends Phaser.Scene {
         onComplete: callback,
       });
     });
+    this.menuButtons.push({ background, text, callback });
+    this.updateMenuFocus();
   }
 
   private advanceLobbyScene(): void {
@@ -280,6 +292,26 @@ export class MainMenu extends Phaser.Scene {
     const next = current < 5 ? 5 : current < 10 ? 10 : current < 15 ? 15 : current < 21 ? 21 : 24;
     this.timelineOffset += next - current;
     this.lastScene = -1;
+  }
+
+  private moveMenuFocus(step: number): void {
+    if (!this.menuButtons.length) return;
+    this.menuIndex = (this.menuIndex + step + this.menuButtons.length) % this.menuButtons.length;
+    this.updateMenuFocus();
+  }
+
+  private updateMenuFocus(): void {
+    this.menuButtons.forEach(({ background, text }, index) => {
+      const active = index === this.menuIndex;
+      background.setFillStyle(active ? 0x56303a : 0x281821, 0.98);
+      background.setStrokeStyle(1, active ? 0xf4c2c5 : 0x77404a);
+      text.setColor(active ? '#ffffff' : '#f0e9ec');
+    });
+  }
+
+  private activateMenuFocus(): void {
+    const item = this.menuButtons[this.menuIndex];
+    if (item) item.callback();
   }
 
   private go(scene: string): void {

@@ -88,6 +88,9 @@ export class Fight extends Phaser.Scene {
   private particles: Particle[] = [];
   private messageTime = 0;
   private settings!: GameSettings;
+  private overlayIndex = 0;
+  private overlayButtons: Array<{ background: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text; callback: () => void }> = [];
+  private controllerPrompt!: Phaser.GameObjects.Text;
 
   constructor() {
     super('Fight');
@@ -151,6 +154,12 @@ export class Fight extends Phaser.Scene {
         if (!this.paused && !this.gameOver) this.openPause();
       });
     this.inputManager = new InputManager(this, settingsManager.getControls());
+    this.controllerPrompt = this.add.text(240, 258, '', {
+      fontFamily: 'monospace',
+      fontSize: '6px',
+      color: '#bdaeb7',
+      align: 'center',
+    }).setOrigin(0.5).setDepth(13).setScrollFactor(0);
     this.message = this.add.text(240, 76, '', {
       fontFamily: 'monospace',
       fontSize: '13px',
@@ -167,9 +176,15 @@ export class Fight extends Phaser.Scene {
     const dt = Math.min(delta, 33);
     this.settings = settingsManager.getSettings();
     const input = this.inputManager.getInput(settingsManager.getControls());
+    this.updateControllerPrompt();
 
     if (this.paused) {
       if (input.pause) this.closePause();
+      const direction = this.inputManager.getMenuDirection();
+      if (direction === 'up') this.moveOverlayFocus(-1);
+      if (direction === 'down') this.moveOverlayFocus(1);
+      if (this.inputManager.menuConfirmPressed()) this.activateOverlayFocus();
+      if (this.inputManager.menuBackPressed()) this.closePause();
       return;
     }
     if (this.gameOver) return;
@@ -215,6 +230,7 @@ export class Fight extends Phaser.Scene {
     if (bossFrame.phaseChanged) {
       audioManager.setBossIntensity(this.bossAI.phase);
       audioManager.playSFX('bossPhaseTransition');
+      this.inputManager.getGamepad().vibrate('rage');
       this.showMessage(this.bossAI.phase === BossPhase.ENRAGED ? 'GRUSS: ENRAGED' : 'GRUSS: AGGRESSIVE', 1200);
     }
     if (this.bossAI.state === BossState.TELEGRAPH && previousBossState !== BossState.TELEGRAPH) {
@@ -237,6 +253,21 @@ export class Fight extends Phaser.Scene {
 
     if (this.player.hp <= 0) this.finish(false);
     else if (this.bossHp <= 0) this.finish(true);
+  }
+
+  private updateControllerPrompt(): void {
+    if (!this.inputManager.getGamepad().isConnected()) {
+      this.controllerPrompt.setText('');
+      return;
+    }
+    const type = this.inputManager.getGamepad().getActiveType();
+    if (type === 'PLAYSTATION') {
+      this.controllerPrompt.setText('□ ATTACK  △ HEAVY  ○ DODGE  L1 UPPER  L2 MIDDLE  OPTIONS PAUSE');
+    } else if (type === 'XBOX') {
+      this.controllerPrompt.setText('X ATTACK  Y HEAVY  B DODGE  LB UPPER  LT MIDDLE  MENU PAUSE');
+    } else {
+      this.controllerPrompt.setText('BTN 2 ATTACK  BTN 3 HEAVY  BTN 1 DODGE  BTN 9 PAUSE');
+    }
   }
 
   private updatePlayer(input: GameInputState, dt: number): void {
@@ -308,6 +339,9 @@ export class Fight extends Phaser.Scene {
         audioManager.playSFX(p.currentMove === PLAYER_ATTACKS.heavy
           ? 'playerHeavyAttack'
           : 'playerLightAttack');
+        this.inputManager.getGamepad().vibrate(
+          p.currentMove === PLAYER_ATTACKS.heavy ? 'heavy' : 'light',
+        );
       }
       this.resolvePlayerAttack();
       if (!p.attack.definition) p.currentMove = undefined;
@@ -656,6 +690,7 @@ export class Fight extends Phaser.Scene {
     buttons: Array<{ label: string; callback: () => void }>,
   ): void {
     this.clearOverlay();
+    this.overlayIndex = 0;
     const shade = this.add.rectangle(240, 135, ARENA.width, ARENA.height, 0x09080d, 0.78)
       .setDepth(30).setInteractive();
     const heading = this.add.text(240, 76, title, {
@@ -681,12 +716,34 @@ export class Fight extends Phaser.Scene {
       button.on('pointerout', () => button.setFillStyle(0x3c202b));
       button.on('pointerdown', callback);
       this.pauseObjects.push(button, text);
+      this.overlayButtons.push({ background: button, text, callback });
     });
+    this.updateOverlayFocus();
   }
 
   private clearOverlay(): void {
     this.pauseObjects.forEach((object) => object.destroy());
     this.pauseObjects = [];
+    this.overlayButtons = [];
+  }
+
+  private moveOverlayFocus(step: number): void {
+    if (!this.overlayButtons.length) return;
+    this.overlayIndex = (this.overlayIndex + step + this.overlayButtons.length) % this.overlayButtons.length;
+    this.updateOverlayFocus();
+  }
+
+  private updateOverlayFocus(): void {
+    this.overlayButtons.forEach(({ background, text }, index) => {
+      const active = index === this.overlayIndex;
+      background.setFillStyle(active ? 0x65313b : 0x3c202b);
+      background.setStrokeStyle(1, active ? 0xf4c2c5 : 0x8e4a56);
+      text.setColor(active ? '#ffffff' : '#f4e8ec');
+    });
+  }
+
+  private activateOverlayFocus(): void {
+    this.overlayButtons[this.overlayIndex]?.callback();
   }
 
   private showMessage(text: string, duration: number): void {

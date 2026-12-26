@@ -8,8 +8,14 @@ import type { ControlAction, VersusControlAction } from '../config/controls';
 import type { GameSettings } from '../config/settings';
 import { audioManager } from '../systems/AudioManager';
 import { settingsManager } from '../systems/SettingsManager';
+import {
+  DEFAULT_CONTROLLER_SETTINGS,
+  GamepadInput,
+  saveControllerSettings,
+} from '../systems/GamepadInput';
+import type { ControllerSettings } from '../systems/GamepadInput';
 
-type SettingsPage = 'AUDIO' | 'CONTROLS' | 'VERSUS_CONTROLS' | 'GAMEPLAY';
+type SettingsPage = 'AUDIO' | 'CONTROLS' | 'CONTROLLER' | 'VERSUS_CONTROLS' | 'GAMEPLAY';
 type WaitingFor = { kind: 'story'; action: ControlAction } |
   { kind: 'versus'; action: VersusControlAction };
 
@@ -37,6 +43,10 @@ export class Settings extends Phaser.Scene {
   private panel!: Phaser.GameObjects.Container;
   private status!: Phaser.GameObjects.Text;
   private waitingFor?: WaitingFor;
+  private waitingControllerAction?: ControlAction;
+  private controllerSettings!: ControllerSettings;
+  private controllerInput!: GamepadInput;
+  private settingsTabIndex = 0;
 
   constructor() {
     super('Settings');
@@ -53,18 +63,22 @@ export class Settings extends Phaser.Scene {
     audioManager.bindScene(this);
     this.add.text(240, 20, 'SETTINGS', this.style(18, '#f2e9ed')).setOrigin(0.5);
     this.panel = this.add.container(0, 0);
+    this.controllerInput = new GamepadInput(this);
+    this.controllerSettings = this.controllerInput.getSettings();
 
     const tabs: { page: SettingsPage; label: string; x: number }[] = [
       { page: 'AUDIO', label: 'AUDIO', x: 55 },
       { page: 'CONTROLS', label: 'CONTROLS', x: 155 },
+      { page: 'CONTROLLER', label: 'CONTROLLER', x: 217 },
       { page: 'VERSUS_CONTROLS', label: 'KONTROL 1V1', x: 281 },
       { page: 'GAMEPLAY', label: 'GAMEPLAY', x: 419 },
     ];
-    tabs.forEach(({ page, label, x }) => {
+    tabs.forEach(({ page, label, x }, tabIndex) => {
       const button = this.add.text(x, 48, label, this.style(8, '#d59299'))
         .setOrigin(0.5).setInteractive({ useHandCursor: true });
       button.on('pointerdown', () => {
         this.page = page;
+        this.settingsTabIndex = tabIndex;
         this.waitingFor = undefined;
         this.renderPage();
       });
@@ -79,6 +93,47 @@ export class Settings extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
   }
 
+  update(): void {
+    if (!this.waitingControllerAction) {
+      const pages: SettingsPage[] = ['AUDIO', 'CONTROLS', 'CONTROLLER', 'VERSUS_CONTROLS', 'GAMEPLAY'];
+      const direction = this.controllerInput.getMenuDirection();
+      if (direction === 'left' || direction === 'right') {
+        const step = direction === 'left' ? -1 : 1;
+        this.settingsTabIndex =
+          (this.settingsTabIndex + step + pages.length) % pages.length;
+        this.page = pages[this.settingsTabIndex];
+        this.waitingFor = undefined;
+        this.renderPage();
+      }
+      if (this.controllerInput.menuBackPressed()) this.back();
+    }
+    if (this.waitingControllerAction) {
+      const button = this.controllerInput.getFirstPressedButton();
+      if (button !== undefined) {
+        const action = this.waitingControllerAction;
+        const conflict = (Object.keys(this.controllerSettings.mappings) as ControlAction[])
+          .find((candidate) =>
+            candidate !== action && this.controllerSettings.mappings[candidate] === button,
+          );
+        if (conflict) {
+          this.status.setText('BUTTON ALREADY ASSIGNED');
+          this.waitingControllerAction = undefined;
+          this.renderPage();
+          return;
+        }
+        this.controllerInput.remapAction(action, button);
+        this.controllerSettings = this.controllerInput.getSettings();
+        if (!saveControllerSettings(this.controllerSettings)) {
+          this.status.setText('STORAGE UNAVAILABLE');
+        } else {
+          this.status.setText('CONTROLLER MAPPING SAVED');
+        }
+        this.waitingControllerAction = undefined;
+        this.renderPage();
+      }
+    }
+  }
+
   private renderPage(): void {
     this.panel.removeAll(true);
     this.status.setText('');
@@ -89,6 +144,68 @@ export class Settings extends Phaser.Scene {
       this.slider('MUSIC VOLUME', 125, settings.musicVolume, (value) => this.updateSettings({ musicVolume: value }, false));
       this.slider('SFX VOLUME', 166, settings.sfxVolume, (value) => this.updateSettings({ sfxVolume: value }, false));
       this.toggle('MUTE ALL', 203, settings.muted, (value) => this.updateSettings({ muted: value }));
+    } else if (this.page === 'CONTROLLER') {
+      const status = this.controllerInput.isConnected()
+        ? `${this.controllerInput.getControllerName()} · ${this.controllerInput.getButtonCount()} BUTTONS`
+        : 'NO CONTROLLER · PRESS A CONTROLLER BUTTON';
+      this.addPanelText(240, 68, status, 7, '#e7dce2').setOrigin(0.5);
+      this.toggle(
+        'CONTROLLER',
+        88,
+        this.controllerSettings.enabled,
+        (value) => this.updateControllerSettings({ enabled: value }),
+      );
+      this.slider('DEADZONE', 115, this.controllerSettings.deadzone, (value) => {
+        this.updateControllerSettings({ deadzone: value }, false);
+      });
+      this.slider('SENSITIVITY', 145, this.controllerSettings.sensitivity / 2, (value) => {
+        this.updateControllerSettings({ sensitivity: 0.5 + value * 1.5 }, false);
+      });
+      this.toggle(
+        'VIBRATION',
+        175,
+        this.controllerSettings.vibrationEnabled,
+        (value) => this.updateControllerSettings({ vibrationEnabled: value }),
+      );
+      const remapActions: ControlAction[] = [
+        'lightAttack',
+        'heavyAttack',
+        'dodge',
+        'guardUpper',
+        'guardMiddle',
+        'pause',
+      ];
+      remapActions.forEach((action, index) => {
+        const x = index < 3 ? 120 : 360;
+        const y = 198 + (index % 3) * 18;
+        const mapped = this.controllerSettings.mappings[action];
+        const label = action.replace(/([A-Z])/g, ' $1').toUpperCase();
+        this.addPanelText(x - 58, y, label, 6, '#c9c0cc');
+        const button = this.addPanelText(
+          x + 28,
+          y,
+          this.waitingControllerAction === action
+            ? 'PRESS BUTTON...'
+            : typeof mapped === 'number'
+              ? `BUTTON ${mapped}`
+              : 'DEFAULT',
+          7,
+          '#f4c2c5',
+        ).setInteractive({ useHandCursor: true });
+        button.on('pointerdown', () => {
+          this.waitingControllerAction = action;
+          this.status.setText('PRESS A BUTTON TO ASSIGN · ESC CANCELS');
+          this.renderPage();
+        });
+      });
+      this.makePanelButton(240, 224, 'RESET CONTROLLER', () => {
+        this.controllerSettings = { ...DEFAULT_CONTROLLER_SETTINGS, mappings: {} };
+        saveControllerSettings(this.controllerSettings);
+        this.controllerInput.setSettings(this.controllerSettings);
+        this.waitingControllerAction = undefined;
+        this.renderPage();
+        this.status.setText('CONTROLLER SETTINGS RESET');
+      });
     } else if (this.page === 'CONTROLS') {
       const bindings = settingsManager.getControls();
       CONTROL_ACTIONS.forEach((action, index) => {
@@ -151,7 +268,7 @@ export class Settings extends Phaser.Scene {
     }
 
     this.input.keyboard?.off('keydown', this.onKeyDown, this);
-    if (this.page === 'CONTROLS' || this.page === 'VERSUS_CONTROLS') {
+    if (this.page === 'CONTROLS' || this.page === 'CONTROLLER' || this.page === 'VERSUS_CONTROLS') {
       this.input.keyboard?.on('keydown', this.onKeyDown, this);
     }
   }
@@ -182,6 +299,18 @@ export class Settings extends Phaser.Scene {
     text.on('pointerdown', () => update(!enabled));
   }
 
+  private updateControllerSettings(
+    change: Partial<ControllerSettings>,
+    redraw = true,
+  ): void {
+    this.controllerSettings = { ...this.controllerSettings, ...change };
+    this.controllerInput.setSettings(this.controllerSettings);
+    if (!saveControllerSettings(this.controllerSettings)) {
+      this.status.setText('STORAGE UNAVAILABLE');
+    }
+    if (redraw) this.renderPage();
+  }
+
   private updateSettings(change: Partial<GameSettings>, redraw = true): void {
     const saved = settingsManager.updateSettings({ ...settingsManager.getSettings(), ...change });
     audioManager.setSettings(settingsManager.getSettings());
@@ -190,6 +319,14 @@ export class Settings extends Phaser.Scene {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
+    if (this.waitingControllerAction) {
+      if (event.code === 'Escape') {
+        this.waitingControllerAction = undefined;
+        this.renderPage();
+        this.status.setText('BINDING CANCELLED');
+      }
+      return;
+    }
     const waiting = this.waitingFor;
     if (!waiting) return;
     event.preventDefault();

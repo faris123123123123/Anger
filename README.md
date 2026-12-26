@@ -15,6 +15,8 @@ Create a production build with `npm run build`. Vite writes the static site to `
 
 The title screen links to the fight, settings, and instructions. Default keyboard bindings and mobile touch controls are listed in [CONTROLS.md](./CONTROLS.md). Controls, audio levels, and gameplay preferences are saved in browser local storage.
 
+Universal browser gamepad support is available for PlayStation, Xbox, and compatible generic controllers. Connection status, dynamic prompts, remapping, deadzone, sensitivity, and optional vibration are documented in [CONTROLLER_SYSTEM.md](./CONTROLLER_SYSTEM.md). Hardware-specific test status is tracked in [CONTROLLER_TESTING.md](./CONTROLLER_TESTING.md).
+
 The game currently uses procedural pixel-art shapes and synthesized audio; it does not ship external artwork or sound assets.
 
 ## Project notes
