@@ -29,6 +29,7 @@ export class CharacterSelect extends Phaser.Scene {
       this.registry.set({ p1: picks[0], p2: picks[1] });
       this.scene.start('Versus');
     };
+    const back = () => this.scene.start('MainMenu');
     const kb = this.input.keyboard!;
     kb.addCapture(['LEFT', 'RIGHT']);
     kb.on('keydown-A', () => cycle(0, -1));
@@ -36,10 +37,14 @@ export class CharacterSelect extends Phaser.Scene {
     kb.on('keydown-LEFT', () => cycle(1, -1));
     kb.on('keydown-RIGHT', () => cycle(1, 1));
     kb.on('keydown-ENTER', start);
-    kb.on('keydown-ESC', () => this.scene.start('MainMenu'));
+    kb.on('keydown-ESC', back);
     [120, 360].forEach((x, i) => this.add.zone(x, 130, 160, 160).setInteractive({ useHandCursor: true }).on('pointerdown', () => cycle(i, 1)));
+    this.add.text(84, 230, '[ MENU ]', {
+      ...style, fontSize: '8px', color: '#f4c2c5',
+      backgroundColor: '#39212c', padding: { x: 5, y: 4 },
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true }).on('pointerdown', back);
     this.add.text(240, 230, '[ MULAI ]', { ...style, fontSize: '14px' }).setOrigin(0.5).setInteractive({ useHandCursor: true }).on('pointerdown', start);
-    this.add.text(240, 254, 'P1: A/D · P2: ←/→ · atau klik kartu · ENTER mulai · ESC menu', { ...style, color: '#928b9a', fontSize: '7px' }).setOrigin(0.5);
+    this.add.text(240, 254, 'P1: A/D · P2: ←/→ · klik kartu · ENTER mulai · klik MENU', { ...style, color: '#928b9a', fontSize: '7px' }).setOrigin(0.5);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       kb.removeCapture(['LEFT', 'RIGHT']);
     });
