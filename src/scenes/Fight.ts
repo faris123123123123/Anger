@@ -615,7 +615,15 @@ export class Fight extends Phaser.Scene {
         label: 'SETTINGS',
         callback: () => {
           audioManager.playSFX('uiOpen');
-          this.scene.launch('Settings', { returnScene: 'Fight' });
+          this.scene.launch('Settings', { returnScene: 'Fight', resumeScene: true });
+          this.scene.pause();
+        },
+      },
+      {
+        label: 'HOW TO PLAY',
+        callback: () => {
+          audioManager.playSFX('uiOpen');
+          this.scene.launch('HowToPlay', { returnScene: 'Fight', resumeScene: true });
           this.scene.pause();
         },
       },
@@ -657,7 +665,7 @@ export class Fight extends Phaser.Scene {
       align: 'center',
     }).setOrigin(0.5).setDepth(31);
     this.pauseObjects.push(shade, heading);
-    const startY = buttons.length === 4 ? 113 : 131;
+    const startY = buttons.length >= 5 ? 97 : buttons.length === 4 ? 113 : 131;
     buttons.forEach(({ label, callback }, index) => {
       const y = startY + index * 29;
       const button = this.add.rectangle(240, y, 132, 22, 0x3c202b, 0.98)

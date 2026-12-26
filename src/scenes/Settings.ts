@@ -33,6 +33,7 @@ const RESERVED_VERSUS_KEYS = new Set(['ESC', 'R', 'C', 'ENTER']);
 export class Settings extends Phaser.Scene {
   private page: SettingsPage = 'AUDIO';
   private returnScene = 'MainMenu';
+  private resumeScene = false;
   private panel!: Phaser.GameObjects.Container;
   private status!: Phaser.GameObjects.Text;
   private waitingFor?: WaitingFor;
@@ -41,11 +42,13 @@ export class Settings extends Phaser.Scene {
     super('Settings');
   }
 
-  init(data: { returnScene?: string } = {}): void {
+  init(data: { returnScene?: string; resumeScene?: boolean } = {}): void {
     this.returnScene = data.returnScene ?? 'MainMenu';
+    this.resumeScene = data.resumeScene ?? false;
   }
 
   create(): void {
+    this.scene.bringToTop('Settings');
     this.cameras.main.setBackgroundColor('#100d15');
     audioManager.bindScene(this);
     this.add.text(240, 20, 'SETTINGS', this.style(18, '#f2e9ed')).setOrigin(0.5);
@@ -263,12 +266,12 @@ export class Settings extends Phaser.Scene {
   }
 
   private back(): void {
-    if (this.returnScene === 'Fight') {
+    if (this.resumeScene) {
       this.scene.stop();
-      this.scene.resume('Fight');
+      this.scene.resume(this.returnScene);
       return;
     }
-    this.scene.start('MainMenu');
+    this.scene.start(this.returnScene);
   }
 
   private onShutdown(): void {

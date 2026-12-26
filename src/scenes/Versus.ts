@@ -58,6 +58,8 @@ export class Versus extends Phaser.Scene {
   private countdownText!: Phaser.GameObjects.Text;
   private countdownRemaining = COUNTDOWN_DURATION;
   private over = false;
+  private paused = false;
+  private pauseObjects: Phaser.GameObjects.GameObject[] = [];
   private time0 = 0;
   private lastCount = '';
 
@@ -93,6 +95,8 @@ export class Versus extends Phaser.Scene {
     });
 
     this.over = false;
+    this.paused = false;
+    this.clearPause();
     this.time0 = 0;
     this.lastCount = '';
     this.projectiles = [];
@@ -120,7 +124,7 @@ export class Versus extends Phaser.Scene {
       fontFamily: 'monospace', fontSize: '7px', color: '#f4c2c5',
       backgroundColor: '#39212c', padding: { x: 4, y: 3 },
     }).setOrigin(1, 0).setDepth(3).setInteractive({ useHandCursor: true })
-      .on('pointerdown', this.onMenuKey);
+      .on('pointerdown', () => this.onMenuKey());
     this.countdownText = this.add.text(240, 112, '3', {
       fontFamily: 'monospace', fontSize: '28px', color: '#ffffff', align: 'center',
       stroke: '#120d14', strokeThickness: 4,
@@ -137,6 +141,10 @@ export class Versus extends Phaser.Scene {
   }
 
   update(_t: number, delta: number): void {
+    if (this.paused) {
+      this.draw();
+      return;
+    }
     const dt = Math.min(delta, 33) / 1000;
     if (!this.over) {
       if (this.countdownRemaining > 0) {
@@ -447,8 +455,74 @@ export class Versus extends Phaser.Scene {
   }
 
   private readonly onMenuKey = (): void => {
-    this.scene.start('MainMenu');
+    if (this.over) {
+      this.scene.start('MainMenu');
+    } else if (this.paused) {
+      this.closePause();
+    } else {
+      this.openPause();
+    }
   };
+
+  private openPause(): void {
+    this.paused = true;
+    audioManager.pauseMusic();
+    audioManager.playSFX('pause');
+    this.clearPause();
+    const shade = this.add.rectangle(240, 135, 480, 270, 0x09080d, 0.78)
+      .setDepth(30).setInteractive();
+    const title = this.add.text(240, 73, 'PAUSED', {
+      fontFamily: 'monospace', fontSize: '15px', color: '#f1e4e9', align: 'center',
+    }).setOrigin(0.5).setDepth(31);
+    this.pauseObjects.push(shade, title);
+    const buttons: Array<{ label: string; callback: () => void }> = [
+      { label: 'RESUME', callback: () => this.closePause() },
+      {
+        label: 'SETTINGS',
+        callback: () => {
+          audioManager.playSFX('uiOpen');
+          this.scene.launch('Settings', { returnScene: 'Versus', resumeScene: true });
+          this.scene.pause();
+        },
+      },
+      {
+        label: 'HOW TO PLAY',
+        callback: () => {
+          audioManager.playSFX('uiOpen');
+          this.scene.launch('HowToPlay', { returnScene: 'Versus', resumeScene: true });
+          this.scene.pause();
+        },
+      },
+      { label: 'REMATCH', callback: () => this.scene.restart() },
+      { label: 'MAIN MENU', callback: () => this.scene.start('MainMenu') },
+    ];
+    buttons.forEach(({ label, callback }, index) => {
+      const y = 99 + index * 27;
+      const button = this.add.rectangle(240, y, 132, 21, 0x3c202b, 0.98)
+        .setStrokeStyle(1, 0x8e4a56)
+        .setDepth(31)
+        .setInteractive({ useHandCursor: true });
+      const text = this.add.text(240, y, label, {
+        fontFamily: 'monospace', fontSize: '8px', color: '#f4e8ec',
+      }).setOrigin(0.5).setDepth(32);
+      button.on('pointerover', () => button.setFillStyle(0x65313b));
+      button.on('pointerout', () => button.setFillStyle(0x3c202b));
+      button.on('pointerdown', callback);
+      this.pauseObjects.push(button, text);
+    });
+  }
+
+  private closePause(): void {
+    this.paused = false;
+    audioManager.resumeMusic();
+    audioManager.playSFX('resume');
+    this.clearPause();
+  }
+
+  private clearPause(): void {
+    this.pauseObjects.forEach((object) => object.destroy());
+    this.pauseObjects = [];
+  }
 
   private readonly onRematchKey = (): void => {
     if (this.over) this.scene.restart();

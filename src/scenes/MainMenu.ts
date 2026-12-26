@@ -82,9 +82,6 @@ export class MainMenu extends Phaser.Scene {
     });
     instagram.on('pointerover', () => instagram.setColor('#ffffff'));
     instagram.on('pointerout', () => instagram.setColor('#ca858c'));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.cameras.main.resetFX();
-    });
     this.renderLobby(0);
   }
 
