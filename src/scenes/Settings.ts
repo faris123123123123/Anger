@@ -1,18 +1,41 @@
 import Phaser from 'phaser';
-import { CONTROL_ACTIONS, normalizeBinding } from '../config/controls';
-import type { ControlAction } from '../config/controls';
+import {
+  CONTROL_ACTIONS,
+  normalizeBinding,
+  VERSUS_CONTROL_ACTIONS,
+} from '../config/controls';
+import type { ControlAction, VersusControlAction } from '../config/controls';
 import type { GameSettings } from '../config/settings';
 import { audioManager } from '../systems/AudioManager';
 import { settingsManager } from '../systems/SettingsManager';
 
-type SettingsPage = 'AUDIO' | 'CONTROLS' | 'GAMEPLAY';
+type SettingsPage = 'AUDIO' | 'CONTROLS' | 'VERSUS_CONTROLS' | 'GAMEPLAY';
+type WaitingFor = { kind: 'story'; action: ControlAction } |
+  { kind: 'versus'; action: VersusControlAction };
+
+const VERSUS_ACTION_LABELS: Record<VersusControlAction, string> = {
+  p1Left: 'LEFT',
+  p1Right: 'RIGHT',
+  p1Jump: 'JUMP',
+  p1Hit: 'HIT',
+  p1Skill: 'SKILL',
+  p1Ult: 'ULTIMATE',
+  p2Left: 'LEFT',
+  p2Right: 'RIGHT',
+  p2Jump: 'JUMP',
+  p2Hit: 'HIT',
+  p2Skill: 'SKILL',
+  p2Ult: 'ULTIMATE',
+};
+
+const RESERVED_VERSUS_KEYS = new Set(['ESC', 'R', 'C', 'ENTER']);
 
 export class Settings extends Phaser.Scene {
   private page: SettingsPage = 'AUDIO';
   private returnScene = 'MainMenu';
   private panel!: Phaser.GameObjects.Container;
   private status!: Phaser.GameObjects.Text;
-  private waitingFor?: ControlAction;
+  private waitingFor?: WaitingFor;
 
   constructor() {
     super('Settings');
@@ -28,13 +51,17 @@ export class Settings extends Phaser.Scene {
     this.add.text(240, 20, 'SETTINGS', this.style(18, '#f2e9ed')).setOrigin(0.5);
     this.panel = this.add.container(0, 0);
 
-    const tabs: SettingsPage[] = ['AUDIO', 'CONTROLS', 'GAMEPLAY'];
-    tabs.forEach((tab, index) => {
-      const x = 126 + index * 114;
-      const button = this.add.text(x, 48, tab, this.style(8, '#d59299'))
+    const tabs: { page: SettingsPage; label: string; x: number }[] = [
+      { page: 'AUDIO', label: 'AUDIO', x: 55 },
+      { page: 'CONTROLS', label: 'CONTROLS', x: 155 },
+      { page: 'VERSUS_CONTROLS', label: 'KONTROL 1V1', x: 281 },
+      { page: 'GAMEPLAY', label: 'GAMEPLAY', x: 419 },
+    ];
+    tabs.forEach(({ page, label, x }) => {
+      const button = this.add.text(x, 48, label, this.style(8, '#d59299'))
         .setOrigin(0.5).setInteractive({ useHandCursor: true });
       button.on('pointerdown', () => {
-        this.page = tab;
+        this.page = page;
         this.waitingFor = undefined;
         this.renderPage();
       });
@@ -64,12 +91,15 @@ export class Settings extends Phaser.Scene {
       CONTROL_ACTIONS.forEach((action, index) => {
         const y = 70 + index * 19;
         this.addPanelText(148, y, action.replace(/[A-Z]/g, (letter) => ` ${letter}`).toUpperCase(), 7, '#c9c0cc');
-        const key = this.addPanelText(326, y, this.waitingFor === action ? 'PRESS KEY...' : bindings[action], 8, '#f4c2c5')
+        const key = this.addPanelText(326, y,
+          this.waitingFor?.kind === 'story' && this.waitingFor.action === action
+            ? 'PRESS KEY...'
+            : bindings[action], 8, '#f4c2c5')
           .setInteractive({ useHandCursor: true });
         key.on('pointerdown', () => {
-          this.waitingFor = action;
-          this.status.setText('PRESS A UNIQUE KEY');
+          this.waitingFor = { kind: 'story', action };
           this.renderPage();
+          this.status.setText('PRESS A UNIQUE KEY · ESC CANCELS');
         });
       });
       this.makePanelButton(240, 224, 'RESET DEFAULTS', () => {
@@ -77,6 +107,37 @@ export class Settings extends Phaser.Scene {
         this.waitingFor = undefined;
         this.renderPage();
         this.status.setText(saved ? 'CONTROLS RESET' : 'STORAGE UNAVAILABLE');
+      });
+    } else if (this.page === 'VERSUS_CONTROLS') {
+      const bindings = settingsManager.getVersusControls();
+      const players = [
+        { label: 'P1', x: 112, actions: VERSUS_CONTROL_ACTIONS.slice(0, 6) },
+        { label: 'P2', x: 368, actions: VERSUS_CONTROL_ACTIONS.slice(6) },
+      ];
+      players.forEach(({ label, x, actions }, playerIndex) => {
+        const nameX = playerIndex === 0 ? 74 : 302;
+        const keyX = playerIndex === 0 ? 174 : 406;
+        this.addPanelText(x, 72, label, 9, '#e7a3a8');
+        actions.forEach((action, index) => {
+          const y = 94 + index * 20;
+          this.addPanelText(nameX, y, VERSUS_ACTION_LABELS[action], 7, '#c9c0cc');
+          const key = this.addPanelText(keyX, y,
+            this.waitingFor?.kind === 'versus' && this.waitingFor.action === action
+              ? 'TEKAN TOMBOL...'
+              : bindings[action], 8, '#f4c2c5')
+            .setInteractive({ useHandCursor: true });
+          key.on('pointerdown', () => {
+            this.waitingFor = { kind: 'versus', action };
+            this.renderPage();
+            this.status.setText('TEKAN TOMBOL BARU · ESC BATAL');
+          });
+        });
+      });
+      this.makePanelButton(240, 218, 'RESET DEFAULT', () => {
+        const saved = settingsManager.resetVersusControls();
+        this.waitingFor = undefined;
+        this.renderPage();
+        this.status.setText(saved ? 'KONTROL 1V1 DIRESET' : 'STORAGE UNAVAILABLE');
       });
     } else {
       const settings = settingsManager.getSettings();
@@ -87,7 +148,9 @@ export class Settings extends Phaser.Scene {
     }
 
     this.input.keyboard?.off('keydown', this.onKeyDown, this);
-    if (this.page === 'CONTROLS') this.input.keyboard?.on('keydown', this.onKeyDown, this);
+    if (this.page === 'CONTROLS' || this.page === 'VERSUS_CONTROLS') {
+      this.input.keyboard?.on('keydown', this.onKeyDown, this);
+    }
   }
 
   private slider(label: string, y: number, value: number, update: (value: number) => void): void {
@@ -124,21 +187,44 @@ export class Settings extends Phaser.Scene {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
-    if (!this.waitingFor) return;
+    const waiting = this.waitingFor;
+    if (!waiting) return;
     event.preventDefault();
     const key = this.normalizeEventKey(event);
-    if (!key || !normalizeBinding(key)) {
-      this.status.setText('KEY NOT ALLOWED');
+    if (key === 'ESC') {
+      this.waitingFor = undefined;
+      this.renderPage();
+      this.status.setText('BINDING CANCELLED');
       return;
     }
-    const saved = settingsManager.setBinding(this.waitingFor, key);
-    if (!saved) {
+    if (!key || !normalizeBinding(key)) {
+      this.status.setText(waiting.kind === 'versus' ? 'TOMBOL TIDAK DIDUKUNG' : 'KEY NOT ALLOWED');
+      return;
+    }
+    if (waiting.kind === 'versus') {
+      if (RESERVED_VERSUS_KEYS.has(key)) {
+        this.status.setText('ESC, R, C, ENTER TIDAK DAPAT DIPAKAI');
+        return;
+      }
+      const bindings = settingsManager.getVersusControls();
+      const collision = VERSUS_CONTROL_ACTIONS.some(
+        (action) => action !== waiting.action && bindings[action] === key,
+      );
+      if (collision) {
+        this.status.setText('TOMBOL SUDAH DIPAKAI');
+        return;
+      }
+      if (!settingsManager.setVersusBinding(waiting.action, key)) {
+        this.status.setText('STORAGE UNAVAILABLE');
+        return;
+      }
+    } else if (!settingsManager.setBinding(waiting.action, key)) {
       this.status.setText('KEY ALREADY IN USE OR STORAGE UNAVAILABLE');
       return;
     }
     this.waitingFor = undefined;
     this.renderPage();
-    this.status.setText('CONTROL SAVED');
+    this.status.setText(waiting.kind === 'versus' ? 'KONTROL DISIMPAN' : 'CONTROL SAVED');
   }
 
   private normalizeEventKey(event: KeyboardEvent): string | undefined {
